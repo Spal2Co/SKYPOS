@@ -1,0 +1,284 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  CASHIER
+  STOCK
+}
+
+enum DocumentStatus {
+  DRAFT
+  CONFIRMED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  TRANSFER
+  QR
+  CARD
+  CREDIT
+}
+
+enum StockMovementType {
+  OPENING
+  PURCHASE
+  SALE
+  SALE_RETURN
+  PURCHASE_RETURN
+  ADJUSTMENT
+  DAMAGE
+}
+
+model User {
+  id           String      @id @default(cuid())
+  username     String      @unique
+  passwordHash String
+  name         String
+  role         UserRole    @default(CASHIER)
+  active       Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  sales        Sale[]
+  purchases    Purchase[]
+  auditLogs    AuditLog[]
+}
+
+model Category {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  products  Product[]
+}
+
+model Unit {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  symbol    String?
+  createdAt DateTime  @default(now())
+  products  Product[]
+}
+
+model Product {
+  id              String           @id @default(cuid())
+  sku             String           @unique
+  name            String
+  categoryId      String
+  unitId          String
+  costPrice       Decimal @default(0)
+  sellingPrice    Decimal @default(0)
+  minPrice        Decimal?
+  stockQty        Decimal @default(0)
+  minStock        Decimal @default(0)
+  reorderPoint    Decimal @default(0)
+  imageUrl        String?
+  active          Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  category        Category         @relation(fields: [categoryId], references: [id])
+  unit            Unit             @relation(fields: [unitId], references: [id])
+  barcodes        ProductBarcode[]
+  prices          ProductPrice[]
+  saleItems       SaleItem[]
+  purchaseItems   PurchaseItem[]
+  stockMovements  StockMovement[]
+
+  @@index([name])
+  @@index([categoryId])
+}
+
+model ProductBarcode {
+  id        String   @id @default(cuid())
+  productId String
+  barcode   String   @unique
+  quantity  Decimal @default(1)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+model ProductPrice {
+  id        String   @id @default(cuid())
+  productId String
+  priceType String
+  price     Decimal
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, priceType])
+}
+
+model Supplier {
+  id        String     @id @default(cuid())
+  code      String     @unique
+  name      String
+  phone     String?
+  address   String?
+  taxId     String?
+  note      String?
+  active    Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  purchases Purchase[]
+}
+
+model Customer {
+  id           String   @id @default(cuid())
+  code         String   @unique
+  name         String
+  phone        String?
+  address      String?
+  taxId        String?
+  creditLimit  Decimal @default(0)
+  note         String?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  sales        Sale[]
+  receivablePayments ReceivablePayment[]
+}
+
+model Sale {
+  id            String         @id @default(cuid())
+  receiptNo     String         @unique
+  customerId    String?
+  userId        String
+  status        DocumentStatus  @default(DRAFT)
+  subtotal      Decimal @default(0)
+  discount      Decimal @default(0)
+  total         Decimal @default(0)
+  paid          Decimal @default(0)
+  change        Decimal @default(0)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  customer      Customer?      @relation(fields: [customerId], references: [id])
+  user          User           @relation(fields: [userId], references: [id])
+  items         SaleItem[]
+  payments      Payment[]
+  receivablePayments ReceivablePayment[]
+
+  @@index([createdAt])
+  @@index([customerId])
+}
+
+model SaleItem {
+  id         String   @id @default(cuid())
+  saleId     String
+  productId  String
+  qty        Decimal
+  unitPrice  Decimal
+  discount   Decimal @default(0)
+  total      Decimal
+  sale       Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product    Product  @relation(fields: [productId], references: [id])
+
+  @@index([saleId])
+  @@index([productId])
+}
+
+model Payment {
+  id        String        @id @default(cuid())
+  saleId    String
+  method    PaymentMethod
+  amount    Decimal
+  reference String?
+  createdAt DateTime      @default(now())
+  sale      Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@index([saleId])
+}
+
+model Purchase {
+  id          String         @id @default(cuid())
+  purchaseNo  String         @unique
+  supplierId  String
+  userId      String
+  status      DocumentStatus @default(DRAFT)
+  subtotal    Decimal @default(0)
+  discount    Decimal @default(0)
+  total       Decimal @default(0)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  supplier    Supplier       @relation(fields: [supplierId], references: [id])
+  user        User           @relation(fields: [userId], references: [id])
+  items       PurchaseItem[]
+
+  @@index([createdAt])
+  @@index([supplierId])
+}
+
+model PurchaseItem {
+  id          String    @id @default(cuid())
+  purchaseId  String
+  productId   String
+  qty         Decimal
+  unitCost    Decimal
+  total       Decimal
+  purchase    Purchase  @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  product     Product   @relation(fields: [productId], references: [id])
+
+  @@index([purchaseId])
+  @@index([productId])
+}
+
+model StockMovement {
+  id             String             @id @default(cuid())
+  productId      String
+  type           StockMovementType
+  qty            Decimal
+  balanceBefore  Decimal
+  balanceAfter   Decimal
+  referenceType  String?
+  referenceId    String?
+  note           String?
+  createdAt      DateTime           @default(now())
+  product        Product            @relation(fields: [productId], references: [id])
+
+  @@index([productId, createdAt])
+  @@index([referenceType, referenceId])
+}
+
+model ReceivablePayment {
+  id          String   @id @default(cuid())
+  customerId  String
+  saleId      String?
+  amount      Decimal
+  method      PaymentMethod @default(CASH)
+  reference   String?
+  note        String?
+  createdAt   DateTime @default(now())
+  customer    Customer @relation(fields: [customerId], references: [id])
+  sale        Sale?    @relation(fields: [saleId], references: [id])
+
+  @@index([customerId, createdAt])
+  @@index([saleId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String
+  entityType String
+  entityId   String?
+  details    Json?
+  createdAt  DateTime @default(now())
+  user       User?    @relation(fields: [userId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+
+model Setting {
+  key   String @id
+  value String
+}

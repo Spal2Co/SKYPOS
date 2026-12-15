@@ -1,0 +1,15 @@
+node_modules
+.next
+.env
+*.db
+*.db-journal
+data
+dist
+*.tsbuildinfo
+
+SKYPOS/
+.claude/
+*.log
+Untitled-*.ps1
+outstanding)
+.continue/
