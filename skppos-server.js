@@ -68,8 +68,9 @@ async function bootstrap() {
     }
   }
 
-  if ((await prisma.category.count()) === 0) {
-    for (const name of ["ธูปเทียน", "ผ้าไตร", "สังฆทาน", "ของใช้พระ", "อื่นๆ"]) await prisma.category.create({ data: { name } });
+  // Seed brand-new databases only: the user may delete any default category or unit
+  if (fresh) {
+    for (const [i, name] of ["ธูปเทียน", "ผ้าไตร", "สังฆทาน", "ของใช้พระ", "อื่นๆ"].entries()) await prisma.category.create({ data: { name, code: "0" + (i + 1) } });
     for (const [name, symbol] of [["ชิ้น", "ชิ้น"], ["ห่อ", "ห่อ"], ["คู่", "คู่"], ["ใบ", "ใบ"], ["ชุด", "ชุด"], ["กล่อง", "กล่อง"]]) await prisma.unit.create({ data: { name, symbol } });
     await prisma.setting.create({ data: { key: "shopName", value: "วรรณสังฆภัณฑ์" } });
   }

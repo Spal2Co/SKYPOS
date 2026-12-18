@@ -8,7 +8,6 @@ npx next build
 Remove-Item dist -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory dist\app | Out-Null
 Copy-Item .next\standalone\* dist\app -Recurse -Force
-Copy-Item .next\standalone\.next dist\app\.next -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory dist\app\.next -Force | Out-Null
 Copy-Item .next\static dist\app\.next\static -Recurse -Force
 New-Item -ItemType Directory dist\app\prisma -Force | Out-Null
