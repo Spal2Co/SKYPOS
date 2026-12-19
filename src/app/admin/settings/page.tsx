@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
+import { resizeToJpeg } from "@/lib/resize-image";
+import { qrUrl } from "@/lib/shop-qr";
 
 type UpdateStatus = { state: string; current: string | null; latest?: string; message?: string; enabled?: boolean; checkedAt?: string };
 const STATE_TEXT: Record<string, string> = { idle: "ยังไม่ได้ตรวจ", checking: "กำลังตรวจสอบ...", uptodate: "เป็นเวอร์ชันล่าสุดแล้ว", available: "มีเวอร์ชันใหม่", downloading: "กำลังดาวน์โหลด...", installing: "กำลังติดตั้ง...", error: "อัปเดตไม่สำเร็จ", disabled: "ปิดการอัปเดตอัตโนมัติ", unknown: "-" };
@@ -15,6 +17,19 @@ export default function SettingsPage() {
   const [remote, setRemote] = useState<{ hasPin: boolean; remoteUrl: string }>({ hasPin: false, remoteUrl: "" });
   const [pinMsg, setPinMsg] = useState("");
   const [up, setUp] = useState<UpdateStatus | null>(null);
+  const [qr, setQr] = useState({ version: 0, missing: false });
+  const [qrMsg, setQrMsg] = useState("");
+  useEffect(() => { setQr({ version: Date.now(), missing: false }); }, []);
+  async function sendQr(body: { dataUrl: string } | { remove: true }) {
+    const r = await fetch("/api/settings/qr", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) return setQrMsg((await r.json().catch(() => ({}))).error || "บันทึกไม่สำเร็จ");
+    setQr({ version: Date.now(), missing: false }); setQrMsg("บันทึกแล้ว");
+  }
+  async function pickQr(file: File | undefined) {
+    if (!file) return;
+    try { await sendQr({ dataUrl: await resizeToJpeg(file, 1000, 0.92) }); }
+    catch (e) { setQrMsg(e instanceof Error ? e.message : "บันทึกไม่สำเร็จ"); }
+  }
   const loadUp = () => fetch("/api/update", { cache: "no-store" }).then((r) => r.json()).then(setUp).catch(() => {});
   useEffect(() => { loadUp(); const t = setInterval(loadUp, 5000); return () => clearInterval(t); }, []);
   async function updateNow() { await fetch("/api/update", { method: "POST" }); setUp((u) => (u ? { ...u, state: "checking" } : u)); }
@@ -38,6 +53,17 @@ export default function SettingsPage() {
           </label>
         ))}
         <div><button className="button primary" onClick={save}>บันทึก</button> {msg && <span className="muted">{msg}</span>}</div>
+      </section>
+      <section className="panel" style={{ maxWidth: 560 }}>
+        <div className="panel-header"><h2 style={{ margin: 0 }}>QR รับเงินโอน</h2></div>
+        <p className="muted">แสดงที่หน้าขายเมื่อกด “โอน” — ตรวจชื่อบัญชีใน QR ให้ถูกต้องก่อนใช้</p>
+        {qr.version > 0 && (qr.missing ? <p>ยังไม่มีรูป QR</p> : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={qrUrl(qr.version)} alt="QR รับเงินของร้าน" style={{ maxWidth: 220, display: "block", marginBottom: 8 }} onError={() => setQr((x) => ({ ...x, missing: true }))} />
+        ))}
+        <input type="file" accept="image/*" aria-label="เลือกรูป QR" onChange={(e) => { pickQr(e.target.files?.[0]); e.target.value = ""; }} />
+        {!qr.missing && <button className="button" onClick={() => confirm("ลบรูป QR ของร้าน?") && sendQr({ remove: true })}>ลบรูป</button>}
+        {qrMsg && <p className="muted">{qrMsg}</p>}
       </section>
       <section className="panel" style={{ maxWidth: 560 }}>
         <div className="panel-header"><h2 style={{ margin: 0 }}>ใช้งานจากนอกร้าน</h2></div>

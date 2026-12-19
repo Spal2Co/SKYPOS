@@ -105,10 +105,20 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Rc: Integer;
+  Lines: TArrayOfString;
 begin
-  if (CurStep = ssInstall) and (not FileExists(ConfigPath)) then
+  // no password typed (silent update): write nothing, so a later manual install still asks
+  if (CurStep = ssInstall) and (not FileExists(ConfigPath)) and (PwPage.Values[0] <> '') then
   begin
-    SaveStringToFile(ConfigPath, 'ADMIN_USERNAME=admin' + #13#10 + 'ADMIN_PASSWORD=' + PwPage.Values[0] + #13#10 + 'PORT={#Port}' + #13#10, False);
+    // [Dirs] has not run yet at this step
+    ForceDirectories(ExtractFileDir(ConfigPath));
+    SetArrayLength(Lines, 3);
+    Lines[0] := 'ADMIN_USERNAME=admin';
+    Lines[1] := 'ADMIN_PASSWORD=' + PwPage.Values[0];
+    Lines[2] := 'PORT={#Port}';
+    // UTF-8, the server reads it as such
+    if not SaveStringsToUTF8File(ConfigPath, Lines, False) then
+      RaiseException('บันทึกรหัสผ่านไม่สำเร็จ: ' + ConfigPath);
     // only SYSTEM and Administrators may read the password file
     Exec('icacls.exe', '"' + ConfigPath + '" /inheritance:r /grant:r SYSTEM:F Administrators:F', '', SW_HIDE, ewWaitUntilTerminated, Rc);
   end;

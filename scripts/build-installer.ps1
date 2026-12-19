@@ -4,8 +4,9 @@ $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
 npx prisma generate
 [IO.File]::WriteAllText("$root\prisma\init.sql", ((npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script) -join "`n"), (New-Object Text.UTF8Encoding($false)))
-npx next build
+# before the build: otherwise the file tracing copies the previous dist into the new one
 Remove-Item dist -Recurse -Force -ErrorAction SilentlyContinue
+npx next build
 New-Item -ItemType Directory dist\app | Out-Null
 Copy-Item .next\standalone\* dist\app -Recurse -Force
 New-Item -ItemType Directory dist\app\.next -Force | Out-Null

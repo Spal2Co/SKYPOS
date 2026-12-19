@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { qrUrl } from "@/lib/shop-qr";
 
 type Product = {
   id: string; sku: string; name: string; imageUrl: string | null; sellingPrice: number; stockQty: number;
@@ -10,7 +11,7 @@ type CartItem = Product & { qty: number };
 type Customer = { id: string; code: string; name: string; phone: string | null; creditLimit: number; balance: number };
 type Mode = "sell" | "price" | "stock";
 
-const METHODS = [["CASH", "เงินสด"], ["TRANSFER", "โอน"], ["QR", "QR"], ["CARD", "บัตร"]] as const;
+const METHODS = [["CASH", "เงินสด"], ["TRANSFER", "โอน"]] as const;
 const baht = (n: number) => n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const unitOf = (p: Product) => p.unit.symbol || p.unit.name;
 
@@ -33,6 +34,7 @@ export default function Home() {
   const [autoPrint, setAutoPrint] = useState(true);
   const [newCust, setNewCust] = useState(false);
   const [nc, setNc] = useState({ name: "", phone: "", creditLimit: "" });
+  const [qr, setQr] = useState<{ version: number; missing: boolean } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -233,7 +235,7 @@ export default function Home() {
               <label className="summary"><span>ส่วนลด (บาท)</span><input type="number" min="0" value={discount} onChange={(e) => setDiscount(e.target.value)} style={{ width: 100, textAlign: "right" }} /></label>
               <div className="grand"><span>ยอดสุทธิ</span><strong>฿{baht(total)}</strong></div>
               <div style={{ display: "flex", gap: 6, margin: "6px 0" }}>
-                {METHODS.map(([k, label]) => <button key={k} className={`chip ${method === k ? "active" : ""}`} onClick={() => setMethod(k)}>{label}</button>)}
+                {METHODS.map(([k, label]) => <button key={k} className={`chip ${method === k ? "active" : ""}`} onClick={() => { setMethod(k); if (k === "TRANSFER") setQr({ version: Date.now(), missing: false }); }}>{label}</button>)}
               </div>
               <label className="pay-label">{method === "CASH" ? "รับเงินสด" : "ยอดที่ชำระ"}
                 <input type="number" min="0" value={paid} onChange={(e) => setPaid(e.target.value)} placeholder={baht(total)} /></label>
@@ -251,6 +253,20 @@ export default function Home() {
           </aside>
         )}
       </section>
+
+      {qr && (
+        <div className="modal-backdrop" onClick={() => { setQr(null); focusSearch(); }}>
+          <div className="modal" role="dialog" aria-modal="true" aria-label="QR รับเงินโอน" style={{ maxWidth: 420, textAlign: "center" }} onClick={(e) => e.stopPropagation()}>
+            <h2 style={{ marginTop: 0 }}>สแกนเพื่อโอนเงิน</h2>
+            {total > 0 && <div style={{ fontSize: 32, fontWeight: 800, color: "var(--teal)" }}>฿{baht(total)}</div>}
+            {qr.missing ? <p>ยังไม่มีรูป QR ของร้าน<br />เพิ่มได้ที่ ผู้ดูแล &gt; ตั้งค่าร้าน</p> : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={qrUrl(qr.version)} alt="QR รับเงินของร้าน" style={{ width: "100%", maxHeight: "60vh", objectFit: "contain" }} onError={() => setQr({ ...qr, missing: true })} />
+            )}
+            <button className="pay-button" autoFocus onClick={() => { setQr(null); focusSearch(); }}>ปิด</button>
+          </div>
+        </div>
+      )}
 
       {printId && <iframe key={printId} src={`/receipt/${printId}?print=1`} title="print" style={{ position: "fixed", width: 0, height: 0, border: 0, right: 0, bottom: 0 }} />}
     </main>

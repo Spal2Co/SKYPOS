@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { resizeToJpeg } from "@/lib/resize-image";
 
 type Product = { id: string; sku: string; name: string; imageUrl: string | null; costPrice: number; minPrice: number | null; minStock: number; reorderPoint: number; sellingPrice: number; stockQty: number; active: boolean; category: { id: string; name: string }; unit: { id: string; name: string; symbol: string | null }; barcodes: { id: string; barcode: string; quantity: number }[] };
 type Option = { id: string; name: string; symbol?: string | null };
@@ -47,21 +48,12 @@ export default function ProductsPage() {
     } catch (err) { setError(err instanceof Error ? err.message : "บันทึกไม่สำเร็จ"); } finally { setLoading(false); }
   }
 
-  // Shrink to max 640px JPEG in the browser so uploads stay small
-  function pickImage(file: File | undefined) {
+  async function pickImage(file: File | undefined) {
     if (!file) return;
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, 640 / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
-      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-      const dataUrl = c.toDataURL("image/jpeg", 0.82);
+    try {
+      const dataUrl = await resizeToJpeg(file, 640, 0.82);
       setImage({ preview: dataUrl, dataUrl, remove: false });
-      URL.revokeObjectURL(img.src);
-    };
-    img.onerror = () => setError("เปิดไฟล์รูปไม่ได้");
-    img.src = URL.createObjectURL(file);
+    } catch (e) { setError(e instanceof Error ? e.message : "เปิดไฟล์รูปไม่ได้"); }
   }
 
   async function toggle(p: Product) {
