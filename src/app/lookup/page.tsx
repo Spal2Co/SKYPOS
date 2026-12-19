@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { groupProducts } from "@/lib/variant";
 
-type Item = { sku: string; name: string; price: number; stock: number; unit: string };
+type Item = { sku: string; name: string; groupName: string | null; price: number; stock: number; unit: string };
 
 export default function Lookup() {
   const [q, setQ] = useState("");
@@ -51,18 +52,27 @@ export default function Lookup() {
         onChange={(e) => { setQ(e.target.value); search(e.target.value); }}
         onKeyDown={(e) => { if (e.key === "Enter") { search(q); setQ(""); } }} />
       <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
-        {items.map((p) => (
-          <div key={p.sku} style={{ background: "#fff", border: "1px solid var(--line)", borderRadius: 12, padding: 14, display: "flex", justifyContent: "space-between", gap: 10 }}>
+        {groupProducts(items).map((g) => g.items.length === 1 ? <Row key={g.items[0].sku} p={g.items[0]} /> : (
+          <details key={g.name} style={{ border: "1px solid var(--gold)", background: "var(--gold-soft)", borderRadius: 12, padding: 10 }}>
+            <summary style={{ cursor: "pointer" }}><b>{g.name}</b> • {g.items.length} แบบ • คงเหลือรวม {g.items.reduce((s, p) => s + p.stock, 0)}</summary>
+            <div style={{ display: "grid", gap: 8, marginTop: 8 }}>{g.items.map((p) => <Row key={p.sku} p={p} />)}</div>
+          </details>
+        ))}
+        {!busy && q.trim() && items.length === 0 && <div className="empty">ไม่พบสินค้า</div>}
+      </div>
+      <p style={{ textAlign: "center", marginTop: 24 }}><a href="/admin" className="muted">สำหรับผู้ดูแล</a></p>
+    </main>
+  );
+}
+
+function Row({ p }: { p: Item }) {
+  return (
+          <div style={{ background: "#fff", border: "1px solid var(--line)", borderRadius: 12, padding: 14, display: "flex", justifyContent: "space-between", gap: 10 }}>
             <div><b>{p.name}</b><div className="muted">{p.sku}</div></div>
             <div style={{ textAlign: "right" }}>
               <div style={{ fontSize: 22, fontWeight: 800, color: "var(--teal)" }}>฿{p.price.toLocaleString()}</div>
               <div style={{ color: p.stock > 0 ? "var(--success)" : "var(--danger)" }}>คงเหลือ {p.stock} {p.unit}</div>
             </div>
           </div>
-        ))}
-        {!busy && q.trim() && items.length === 0 && <div className="empty">ไม่พบสินค้า</div>}
-      </div>
-      <p style={{ textAlign: "center", marginTop: 24 }}><a href="/admin" className="muted">สำหรับผู้ดูแล</a></p>
-    </main>
   );
 }

@@ -30,8 +30,7 @@ export default function Home() {
   const [saving, setSaving] = useState(false);
   const [found, setFound] = useState<Product | null>(null);
   const [lastSale, setLastSale] = useState<{ id: string; no: string } | null>(null);
-  const [printId, setPrintId] = useState<string | null>(null);
-  const [autoPrint, setAutoPrint] = useState(true);
+  const [printJob, setPrintJob] = useState<{ id: string; n: number } | null>(null);
   const [newCust, setNewCust] = useState(false);
   const [nc, setNc] = useState({ name: "", phone: "", creditLimit: "" });
   const [qr, setQr] = useState<{ version: number; missing: boolean } | null>(null);
@@ -46,7 +45,6 @@ export default function Home() {
     setCustomers(Array.isArray(c) ? c : []);
   }, []);
   useEffect(() => { load().catch(() => setMsg({ ok: false, text: "โหลดข้อมูลไม่สำเร็จ" })); }, [load]);
-  useEffect(() => { setAutoPrint(localStorage.getItem("autoPrint") !== "0"); }, []);
 
   const focusSearch = () => setTimeout(() => searchRef.current?.focus(), 0);
 
@@ -121,11 +119,32 @@ export default function Home() {
       if (!r.ok) throw new Error(d.error ?? "บันทึกการขายไม่สำเร็จ");
       setMsg({ ok: true, text: `ขายสำเร็จ ${d.receiptNo}${change > 0 ? ` • ทอน ${baht(change)}` : ""}` });
       setLastSale({ id: d.saleId, no: d.receiptNo });
-      if (autoPrint) setPrintId(d.saleId);
       setCart([]); setPaid(""); setDiscount(""); setCustomer(null); setCustQ("");
       await load();
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "บันทึกการขายไม่สำเร็จ" }); }
     finally { setSaving(false); focusSearch(); }
+  }
+
+  const printHere = useCallback((id: string) => setPrintJob((j) => ({ id, n: (j?.n ?? 0) + 1 })), []);
+
+  // The shop PC is the browser opened as localhost (desktop icon): it has the printer
+  const [isStation, setIsStation] = useState(true);
+  useEffect(() => {
+    const station = ["localhost", "127.0.0.1"].includes(location.hostname);
+    setIsStation(station);
+    if (!station) return;
+    const t = setInterval(async () => {
+      const d = await fetch("/api/print", { cache: "no-store" }).then((r) => r.json()).catch(() => null);
+      if (d?.saleId) printHere(d.saleId);
+    }, 3000);
+    return () => clearInterval(t);
+  }, [printHere]);
+
+  async function printReceipt(id: string) {
+    if (isStation) return printHere(id);
+    const r = await fetch("/api/print", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ saleId: id }) }).catch(() => null);
+    const d = await r?.json().catch(() => ({}));
+    setMsg(r?.ok ? { ok: true, text: "ส่งไปพิมพ์ที่ PC ร้านแล้ว" } : { ok: false, text: d?.error ?? "ส่งพิมพ์ไม่สำเร็จ" });
   }
 
   async function addCustomer() {
@@ -245,10 +264,8 @@ export default function Home() {
               {creditPart > 0 && <div className="summary"><span>ค้างชำระ (เครดิต)</span><b>฿{baht(creditPart)}</b></div>}
               {shortfall > 0 && !customer && cart.length > 0 && <div className="muted" style={{ color: "var(--danger)" }}>รับเงินไม่ครบ — เลือกลูกค้าประจำเพื่อขายเชื่อ</div>}
               {shortfall > 0 && customer && customer.creditLimit <= 0 && <div className="muted" style={{ color: "var(--danger)" }}>ลูกค้ารายนี้ไม่มีวงเงินเครดิต</div>}
-              <label className="muted" style={{ display: "block", marginTop: 6 }}>
-                <input type="checkbox" checked={autoPrint} onChange={(e) => { setAutoPrint(e.target.checked); localStorage.setItem("autoPrint", e.target.checked ? "1" : "0"); }} /> พิมพ์ใบเสร็จอัตโนมัติ (A5)
-              </label>
               <button className="pay-button" disabled={!canPay} onClick={checkout}>{saving ? "กำลังบันทึก..." : "💵 รับชำระเงิน"}</button>
+              {lastSale && <button className="chip" style={{ width: "100%", marginTop: 8 }} onClick={() => { printReceipt(lastSale.id); focusSearch(); }}>🖨️ พิมพ์ใบเสร็จ {lastSale.no}{!isStation && " (ที่ PC ร้าน)"}</button>}
             </div>
           </aside>
         )}
@@ -268,7 +285,7 @@ export default function Home() {
         </div>
       )}
 
-      {printId && <iframe key={printId} src={`/receipt/${printId}?print=1`} title="print" style={{ position: "fixed", width: 0, height: 0, border: 0, right: 0, bottom: 0 }} />}
+      {printJob && <iframe key={printJob.n} src={`/receipt/${printJob.id}?print=1`} title="print" style={{ position: "fixed", width: 0, height: 0, border: 0, right: 0, bottom: 0 }} />}
     </main>
   );
 }

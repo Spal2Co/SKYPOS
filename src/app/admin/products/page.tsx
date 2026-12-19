@@ -3,11 +3,15 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { resizeToJpeg } from "@/lib/resize-image";
+import { splitOptions, variantName } from "@/lib/variant";
 
-type Product = { id: string; sku: string; name: string; imageUrl: string | null; costPrice: number; minPrice: number | null; minStock: number; reorderPoint: number; sellingPrice: number; stockQty: number; active: boolean; category: { id: string; name: string }; unit: { id: string; name: string; symbol: string | null }; barcodes: { id: string; barcode: string; quantity: number }[] };
+type Product = { id: string; sku: string; name: string; groupName: string | null; color: string | null; size: string | null; style: string | null; imageUrl: string | null; costPrice: number; minPrice: number | null; minStock: number; reorderPoint: number; sellingPrice: number; stockQty: number; active: boolean; category: { id: string; name: string }; unit: { id: string; name: string; symbol: string | null }; barcodes: { id: string; barcode: string; quantity: number }[] };
 type Option = { id: string; name: string; symbol?: string | null };
 
-const emptyForm = { sku: "", name: "", categoryId: "", unitId: "", costPrice: "0", sellingPrice: "0", minPrice: "", minStock: "0", reorderPoint: "0", barcode: "" };
+const emptyBulk = { groupName: "", categoryId: "", unitId: "", colors: "", sizes: "", styles: "", costPrice: "0", sellingPrice: "0", reorderPoint: "0" };
+const OPTIONS = [["สี", "colors"], ["ขนาด", "sizes"], ["แบบ", "styles"]] as const;
+
+const emptyForm = { groupName: "", color: "", size: "", style: "", sku: "", name: "", categoryId: "", unitId: "", costPrice: "0", sellingPrice: "0", minPrice: "", minStock: "0", reorderPoint: "0", barcode: "" };
 
 export default function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -18,6 +22,8 @@ export default function ProductsPage() {
   const [form, setForm] = useState(emptyForm);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
+  const [bulk, setBulk] = useState<typeof emptyBulk | null>(null);
+  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
   const [image, setImage] = useState<{ preview: string | null; dataUrl: string | null; remove: boolean }>({ preview: null, dataUrl: null, remove: false });
 
@@ -32,7 +38,7 @@ export default function ProductsPage() {
   useEffect(() => { load().catch(() => setError("โหลดข้อมูลไม่สำเร็จ")); }, []);
 
   function startAdd() { setEditing(null); setForm({ ...emptyForm, categoryId: categories[0]?.id || "", unitId: units[0]?.id || "" }); setImage({ preview: null, dataUrl: null, remove: false }); setError(""); setOpen(true); }
-  function startEdit(p: Product) { setEditing(p.id); setForm({ sku:p.sku,name:p.name,categoryId:p.category.id,unitId:p.unit.id,costPrice:String(p.costPrice),sellingPrice:String(p.sellingPrice),minPrice:p.minPrice===null?"":String(p.minPrice),minStock:String(p.minStock),reorderPoint:String(p.reorderPoint),barcode:p.barcodes[0]?.barcode || "" }); setImage({ preview: p.imageUrl, dataUrl: null, remove: false }); setError(""); setOpen(true); }
+  function startEdit(p: Product) { setEditing(p.id); setForm({ groupName:p.groupName ?? "",color:p.color ?? "",size:p.size ?? "",style:p.style ?? "",sku:p.sku,name:p.name,categoryId:p.category.id,unitId:p.unit.id,costPrice:String(p.costPrice),sellingPrice:String(p.sellingPrice),minPrice:p.minPrice===null?"":String(p.minPrice),minStock:String(p.minStock),reorderPoint:String(p.reorderPoint),barcode:p.barcodes[0]?.barcode || "" }); setImage({ preview: p.imageUrl, dataUrl: null, remove: false }); setError(""); setOpen(true); }
 
   async function save(e: React.FormEvent) {
     e.preventDefault(); setLoading(true); setError("");
@@ -56,21 +62,47 @@ export default function ProductsPage() {
     } catch (e) { setError(e instanceof Error ? e.message : "เปิดไฟล์รูปไม่ได้"); }
   }
 
+  function startBulk() { setBulk({ ...emptyBulk, categoryId: categories[0]?.id || "", unitId: units[0]?.id || "" }); setError(""); setNotice(""); }
+
+  async function saveBulk(e: React.FormEvent) {
+    e.preventDefault(); if (!bulk) return; setLoading(true); setError("");
+    try {
+      const response = await fetch("/api/products/variants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...bulk, colors: splitOptions(bulk.colors), sizes: splitOptions(bulk.sizes), styles: splitOptions(bulk.styles) }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "บันทึกไม่สำเร็จ");
+      setBulk(null); setNotice(`สร้าง ${data.created} รายการ${data.skipped ? ` (ข้าม ${data.skipped} ที่มีอยู่แล้ว)` : ""}`); await load();
+    } catch (err) { setError(err instanceof Error ? err.message : "บันทึกไม่สำเร็จ"); } finally { setLoading(false); }
+  }
+
   async function toggle(p: Product) {
     const response = await fetch(`/api/products/${p.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ active: !p.active }) });
     if (response.ok) await load();
   }
 
+  const groupNames = [...new Set(products.map(p => p.groupName).filter(Boolean))] as string[];
+  const bulkCount = bulk ? OPTIONS.reduce((n, [, k]) => n * (splitOptions(bulk[k]).length || 1), 1) : 0;
   const rows = products.filter(p => `${p.sku} ${p.name} ${p.category.name}`.toLowerCase().includes(q.toLowerCase()));
   const input = { width:"100%", padding:10, border:"1px solid var(--line)", borderRadius:8 } as React.CSSProperties;
 
   return <main className="admin-shell"><header className="admin-topbar"><div><Link href="/admin" className="back-link">← ศูนย์จัดการระบบ</Link><h1>จัดการสินค้า</h1></div><Link href="/" className="dark-button">หน้าขาย POS</Link></header><section className="admin-content">
-    <div className="toolbar"><input className="admin-input" value={q} onChange={e=>setQ(e.target.value)} placeholder="🔎 ค้นหาสินค้า / SKU / หมวดหมู่"/><Link href="/admin/categories" className="secondary-button">หมวดหมู่ / หน่วย</Link><button className="primary-button" onClick={startAdd}>+ เพิ่มสินค้า</button></div>
+    <div className="toolbar"><input className="admin-input" value={q} onChange={e=>setQ(e.target.value)} placeholder="🔎 ค้นหาสินค้า / SKU / หมวดหมู่"/><Link href="/admin/categories" className="secondary-button">หมวดหมู่ / หน่วย</Link><button className="secondary-button" onClick={startBulk}>+ หลายสี/ขนาด/แบบ</button><button className="primary-button" onClick={startAdd}>+ เพิ่มสินค้า</button></div>{notice&&<p className="muted">{notice}</p>}<datalist id="group-names">{groupNames.map(n=><option key={n} value={n}/>)}</datalist>
     <div className="table-card"><table><thead><tr><th></th><th>SKU</th><th>สินค้า</th><th>หมวดหมู่</th><th>หน่วย</th><th>ราคาขาย</th><th>คงเหลือ</th><th>สถานะ</th><th></th></tr></thead><tbody>{rows.map(p=><tr key={p.id}><td>{p.imageUrl?<img className="thumb" src={p.imageUrl} alt=""/>:<div className="thumb ph">🕯️</div>}</td><td>{p.sku}</td><td><b>{p.name}</b><div style={{fontSize:12,color:"var(--muted)"}}>{p.barcodes.map(b=>b.barcode).join(", ")}</div></td><td>{p.category.name}</td><td>{p.unit.name}</td><td>฿{p.sellingPrice.toLocaleString()}</td><td>{p.stockQty.toLocaleString()}</td><td><span className={p.active?"badge success":"badge warning"}>{p.active?"ใช้งาน":"ปิดใช้งาน"}</span></td><td><button className="secondary-button" onClick={()=>startEdit(p)}>แก้ไข</button> <Link href={`/admin/labels?id=${p.id}`} className="secondary-button">ป้าย</Link> <button className="secondary-button" onClick={()=>toggle(p)}>{p.active?"ปิด":"เปิด"}</button></td></tr>)}</tbody></table>{!rows.length&&<div className="empty">ไม่พบสินค้า</div>}</div>
   </section>
   {open && <div className="modal-backdrop"><form onSubmit={save} className="modal"><h2>{editing?"แก้ไขสินค้า":"เพิ่มสินค้า"}</h2><div className="image-field">{image.preview&&!image.remove?<img className="thumb big" src={image.preview} alt=""/>:<div className="thumb big ph">🕯️</div>}<div><label className="secondary-button" style={{display:"inline-block"}}>📷 เลือกรูป / ถ่ายรูป<input type="file" accept="image/*" hidden onChange={e=>pickImage(e.target.files?.[0])}/></label>{image.preview&&!image.remove&&<> <button type="button" className="secondary-button" onClick={()=>setImage({preview:null,dataUrl:null,remove:true})}>ลบรูป</button></>}<div className="muted" style={{marginTop:6}}>ย่อรูปให้อัตโนมัติ</div></div></div><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
-    {[["รหัสสินค้า (เว้นว่าง = อัตโนมัติ)","sku"],["ชื่อสินค้า","name"],["ราคาทุน","costPrice"],["ราคาขาย","sellingPrice"],["ราคาขั้นต่ำ","minPrice"],["สต็อกขั้นต่ำ","minStock"],["จุดสั่งซื้อ","reorderPoint"],["บาร์โค้ด (เว้นว่าง = อัตโนมัติ)","barcode"]].map(([label,key])=><label key={key} style={{fontSize:13}}>{label}<input required={key==="name"} type={key.includes("Price")||key.includes("Stock")||key==="reorderPoint"?"number":"text"} step="0.001" value={form[key as keyof typeof form]} onChange={e=>setForm({...form,[key]:e.target.value})} style={input}/></label>)}
+    {([["สินค้าหลัก (ถ้ามีหลายสี/ขนาด/แบบ)","groupName"],["สี","color"],["ขนาด","size"],["แบบ","style"]] as const).map(([label,key])=><label key={key} style={{fontSize:13}}>{label}<input list={key==="groupName"?"group-names":undefined} value={form[key]} onChange={e=>setForm({...form,[key]:e.target.value})} style={input}/></label>)}
+    {[["รหัสสินค้า (เว้นว่าง = อัตโนมัติ)","sku"],["ชื่อสินค้า","name"],["ราคาทุน","costPrice"],["ราคาขาย","sellingPrice"],["ราคาขั้นต่ำ","minPrice"],["สต็อกขั้นต่ำ","minStock"],["จุดสั่งซื้อ","reorderPoint"],["บาร์โค้ด (เว้นว่าง = อัตโนมัติ)","barcode"]].map(([label,key])=><label key={key} style={{fontSize:13}}>{label}<input required={key==="name"&&!form.groupName} disabled={key==="name"&&!!form.groupName.trim()} type={key.includes("Price")||key.includes("Stock")||key==="reorderPoint"?"number":"text"} step="0.001" value={key==="name"&&form.groupName.trim()?variantName(form):form[key as keyof typeof form]} onChange={e=>setForm({...form,[key]:e.target.value})} style={input}/></label>)}
     <label style={{fontSize:13}}>หมวดหมู่<select required value={form.categoryId} onChange={e=>setForm({...form,categoryId:e.target.value})} style={input}>{categories.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label style={{fontSize:13}}>หน่วย<select required value={form.unitId} onChange={e=>setForm({...form,unitId:e.target.value})} style={input}>{units.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
   </div>{error&&<p style={{color:"var(--danger)"}}>{error}</p>}<div style={{display:"flex",justifyContent:"flex-end",gap:10,marginTop:20}}><button type="button" className="secondary-button" onClick={()=>setOpen(false)}>ยกเลิก</button><button className="primary-button" disabled={loading}>{loading?"กำลังบันทึก...":"บันทึก"}</button></div></form></div>}
+  {bulk && <div className="modal-backdrop"><form onSubmit={saveBulk} className="modal"><h2>เพิ่มหลายสี/ขนาด/แบบ</h2>
+    <p className="muted">คั่นแต่ละตัวเลือกด้วยจุลภาค เช่น แดง, เหลือง, ชมพู — ราคา รูป ของแต่ละตัวแก้ทีหลังได้</p>
+    <div style={{display:"grid",gap:12}}>
+      <label style={{fontSize:13}}>ชื่อสินค้าหลัก<input required list="group-names" placeholder="เช่น เทียน" value={bulk.groupName} onChange={e=>setBulk({...bulk,groupName:e.target.value})} style={input}/></label>
+      {OPTIONS.map(([label,key])=><label key={key} style={{fontSize:13}}>{label}<input value={bulk[key]} onChange={e=>setBulk({...bulk,[key]:e.target.value})} style={input}/></label>)}
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+        {([["ราคาทุน","costPrice"],["ราคาขาย","sellingPrice"],["จุดสั่งซื้อ","reorderPoint"]] as const).map(([label,key])=><label key={key} style={{fontSize:13}}>{label}<input type="number" min="0" step="0.001" value={bulk[key]} onChange={e=>setBulk({...bulk,[key]:e.target.value})} style={input}/></label>)}
+        <label style={{fontSize:13}}>หมวดหมู่<select required value={bulk.categoryId} onChange={e=>setBulk({...bulk,categoryId:e.target.value})} style={input}>{categories.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+        <label style={{fontSize:13}}>หน่วย<select required value={bulk.unitId} onChange={e=>setBulk({...bulk,unitId:e.target.value})} style={input}>{units.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+      </div>
+    </div>{error&&<p style={{color:"var(--danger)"}}>{error}</p>}<div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setBulk(null)}>ยกเลิก</button><button className="primary-button" disabled={loading}>{loading?"กำลังสร้าง...":`สร้าง ${bulkCount} รายการ`}</button></div></form></div>}
   </main>;
 }

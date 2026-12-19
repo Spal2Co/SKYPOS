@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { nextBarcode, nextSku } from '@/lib/codes';
+import { variantName } from '@/lib/variant';
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -10,6 +11,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     for (const key of ['sku','name','categoryId','unitId','active']) if (b[key] !== undefined) data[key] = key === 'sku' || key === 'name' ? String(b[key]).trim() : b[key];
     for (const key of ['costPrice','sellingPrice','minStock','reorderPoint']) if (b[key] !== undefined) data[key] = Number(b[key]);
     if (b.minPrice !== undefined) data.minPrice = b.minPrice === '' || b.minPrice === null ? null : Number(b.minPrice);
+    for (const key of ['groupName','color','size','style']) if (b[key] !== undefined) data[key] = String(b[key] || '').trim() || null;
     // One transaction: a duplicate barcode must not leave the product half-saved or without a barcode
     const product = await prisma.$transaction(async tx => {
       if (data.sku === '') data.sku = await nextSku(tx, data.categoryId ?? (await tx.product.findUniqueOrThrow({ where: { id } })).categoryId);
@@ -21,6 +23,11 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
           await tx.productBarcode.deleteMany({ where: { productId: id } });
           await tx.productBarcode.create({ data: { productId: id, barcode: value, quantity: 1 } });
         }
+      }
+      // A grouped product is named after its group and options
+      if (['groupName','color','size','style'].some(k => k in data)) {
+        const next = { ...(await tx.product.findUniqueOrThrow({ where: { id } })), ...data };
+        if (next.groupName) data.name = variantName(next);
       }
       return tx.product.update({ where: { id }, data, include: { category: true, unit: true, barcodes: true } });
     });

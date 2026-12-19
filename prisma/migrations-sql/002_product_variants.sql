@@ -1,0 +1,4 @@
+ALTER TABLE "Product" ADD COLUMN "groupName" TEXT;
+ALTER TABLE "Product" ADD COLUMN "color" TEXT;
+ALTER TABLE "Product" ADD COLUMN "size" TEXT;
+ALTER TABLE "Product" ADD COLUMN "style" TEXT;

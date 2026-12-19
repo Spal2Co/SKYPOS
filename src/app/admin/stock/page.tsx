@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
+import { groupProducts } from '@/lib/variant';
 
 type Product = {
   id: string;
   sku: string;
   name: string;
+  groupName: string | null;
   stockQty: number;
   minStock: number;
   reorderPoint: number;
@@ -66,8 +68,10 @@ export default function StockPage() {
 
   useEffect(() => { load(''); }, []);
 
-  const filteredProducts = useMemo(() => products, [products]);
-  const lowStock = filteredProducts.filter((p) => p.stockQty <= p.reorderPoint).length;
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
+  const toggleGroup = (name: string) => setOpenGroups((s) => { const n = new Set(s); if (!n.delete(name)) n.add(name); return n; });
+  const isLow = (p: Product) => p.stockQty <= p.reorderPoint;
+  const lowStock = products.filter((p) => p.stockQty <= p.reorderPoint).length;
   const selected = products.find((p) => p.id === selectedId);
 
   async function selectProduct(id: string) {
@@ -114,8 +118,17 @@ export default function StockPage() {
           <div className="panel-header"><div><h2>ยอดคงเหลือ</h2><p>ค้นหาด้วยชื่อสินค้า, SKU หรือบาร์โค้ด</p></div><button className="button secondary" onClick={() => load('')}>รีเฟรช</button></div>
           <input className="search-input" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && load('')} placeholder="ค้นหาสินค้า..." />
           <div className="table-wrap"><table><thead><tr><th>SKU</th><th>สินค้า</th><th>หมวด</th><th>คงเหลือ</th><th>จุดสั่งซื้อ</th></tr></thead><tbody>
-            {filteredProducts.map((p) => <tr key={p.id} className={p.id === selectedId ? 'selected-row' : ''} onClick={() => selectProduct(p.id)}><td>{p.sku}</td><td><strong>{p.name}</strong><small>{p.unit.symbol}</small></td><td>{p.category.name}</td><td><strong className={p.stockQty <= p.reorderPoint ? 'stock-low' : ''}>{p.stockQty}</strong></td><td>{p.reorderPoint}</td></tr>)}
-            {!loading && !filteredProducts.length && <tr><td colSpan={5}>ไม่พบสินค้า</td></tr>}
+            {groupProducts(products).map((g) => {
+              const rows = g.items.map((p) => <tr key={p.id} className={p.id === selectedId ? 'selected-row' : ''} onClick={() => selectProduct(p.id)}><td>{p.sku}</td><td>{g.name ? '↳ ' : ''}<strong>{p.name}</strong> <small>{p.unit.symbol}</small></td><td>{p.category.name}</td><td><strong className={isLow(p) ? 'stock-low' : ''}>{p.stockQty}</strong></td><td>{p.reorderPoint}</td></tr>);
+              if (!g.name) return rows;
+              const open = openGroups.has(g.name);
+              const low = g.items.filter(isLow).length;
+              return <Fragment key={g.name}>
+                <tr onClick={() => toggleGroup(g.name!)} style={{ cursor: 'pointer', background: 'var(--gold-soft)' }}><td><button type="button" aria-expanded={open} style={{ border: 0, background: 'none' }}>{open ? '▼' : '▶'}</button></td><td><strong>{g.name}</strong> <small>{g.items.length} แบบ{low > 0 && ` • ใกล้หมด ${low}`}</small></td><td>{g.items[0].category.name}</td><td><strong>{g.items.reduce((s, p) => s + p.stockQty, 0)}</strong></td><td></td></tr>
+                {open && rows}
+              </Fragment>;
+            })}
+            {!loading && !products.length && <tr><td colSpan={5}>ไม่พบสินค้า</td></tr>}
           </tbody></table></div>
         </section>
 

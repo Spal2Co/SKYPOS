@@ -13,6 +13,7 @@ function isCashierApi(method: string, path: string) {
   if (path === "/api/sales" && method === "POST") return true;
   if (path.startsWith("/api/receipt/") && method === "GET") return true;
   if (path === "/api/lookup" && method === "GET") return true;
+  if (path === "/api/print") return true;
   if (path === "/api/lookup/pin") return true;
   if (path.startsWith("/api/uploads/") && method === "GET") return true;
   return false;
