@@ -1,8 +1,17 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
+import { isAdminAuthenticated, isValidToken } from "@/lib/auth";
+import { PIN_COOKIE, storedPinHash } from "@/lib/pin";
 
-// Read-only, safe to expose outside the shop network: name, price and stock only (no cost).
+// Read-only: name, price and stock only (no cost). Outside the shop it needs the PIN or an admin session.
 export async function GET(request: Request) {
+  if (request.headers.get("x-skppos-lan") !== "1" && !(await isAdminAuthenticated())) {
+    const stored = await storedPinHash();
+    if (!stored || !isValidToken(`pin:${stored}`, (await cookies()).get(PIN_COOKIE)?.value)) {
+      return NextResponse.json({ message: "ต้องใส่ PIN" }, { status: 401 });
+    }
+  }
   const q = new URL(request.url).searchParams.get("q")?.trim() || "";
   if (!q) return NextResponse.json({ products: [] });
   const products = await prisma.product.findMany({

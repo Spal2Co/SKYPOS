@@ -2,28 +2,30 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 
 const COOKIE_NAME = "skppos_admin_session";
-const SESSION_VALUE = "admin";
+const HOURS_8 = 60 * 60 * 8;
 
 function secret() {
   return process.env.AUTH_SECRET || "skppos-development-secret-change-this-on-server";
 }
 
-function signature(value: string) {
-  return createHmac("sha256", secret()).update(value).digest("hex");
+/** Token "<expiry>.<hmac>". `scope` is part of the key, so changing a password / PIN revokes old tokens. */
+export function signToken(scope: string, seconds: number) {
+  const exp = String(Math.floor(Date.now() / 1000) + seconds);
+  return `${exp}.${createHmac("sha256", secret() + scope).update(exp).digest("hex")}`;
 }
 
-export function createAdminSession() {
-  return `${SESSION_VALUE}.${signature(SESSION_VALUE)}`;
+export function isValidToken(scope: string, value: string | undefined) {
+  const [exp, sig] = (value || "").split(".");
+  if (!sig || !(Number(exp) > Date.now() / 1000)) return false;
+  const expected = createHmac("sha256", secret() + scope).update(exp).digest("hex");
+  return sig.length === expected.length && timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
 }
 
-export function isValidAdminSession(value: string | undefined) {
-  if (!value) return false;
-  const [session, sig] = value.split(".");
-  if (session !== SESSION_VALUE || !sig) return false;
-  const expected = signature(session);
-  if (sig.length !== expected.length) return false;
-  return timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
-}
+const adminScope = () => `admin:${process.env.ADMIN_PASSWORD || ""}`;
+
+export const createAdminSession = () => signToken(adminScope(), HOURS_8);
+export const isValidAdminSession = (value: string | undefined) => isValidToken(adminScope(), value);
+export const adminSessionMaxAge = HOURS_8;
 
 export async function isAdminAuthenticated() {
   const store = await cookies();

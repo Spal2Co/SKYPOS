@@ -11,11 +11,20 @@ const FIELDS: [string, string][] = [
 export default function SettingsPage() {
   const [v, setV] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState("");
+  const [pin, setPin] = useState("");
+  const [remote, setRemote] = useState<{ hasPin: boolean; remoteUrl: string }>({ hasPin: false, remoteUrl: "" });
+  const [pinMsg, setPinMsg] = useState("");
   const [up, setUp] = useState<UpdateStatus | null>(null);
   const loadUp = () => fetch("/api/update", { cache: "no-store" }).then((r) => r.json()).then(setUp).catch(() => {});
   useEffect(() => { loadUp(); const t = setInterval(loadUp, 5000); return () => clearInterval(t); }, []);
   async function updateNow() { await fetch("/api/update", { method: "POST" }); setUp((u) => (u ? { ...u, state: "checking" } : u)); }
-  useEffect(() => { fetch("/api/settings").then((r) => r.json()).then(setV); }, []);
+  useEffect(() => { fetch("/api/settings").then((r) => r.json()).then((d) => { setV(d); setRemote(d); }); }, []);
+  async function savePin(e: React.FormEvent) {
+    e.preventDefault();
+    const r = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin }) });
+    if (!r.ok) return setPinMsg((await r.json().catch(() => ({}))).message || "บันทึกไม่สำเร็จ");
+    setPin(""); setPinMsg("บันทึก PIN แล้ว"); setRemote((x) => ({ ...x, hasPin: true }));
+  }
   async function save() {
     const r = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(v) });
     setMsg(r.ok ? "บันทึกแล้ว" : "บันทึกไม่สำเร็จ");
@@ -29,6 +38,16 @@ export default function SettingsPage() {
           </label>
         ))}
         <div><button className="button primary" onClick={save}>บันทึก</button> {msg && <span className="muted">{msg}</span>}</div>
+      </section>
+      <section className="panel" style={{ maxWidth: 560 }}>
+        <div className="panel-header"><h2 style={{ margin: 0 }}>ใช้งานจากนอกร้าน</h2></div>
+        <p>ลิงก์นอกร้าน: {remote.remoteUrl ? <a href={remote.remoteUrl}><b>{remote.remoteUrl}</b></a> : <b>ยังไม่เปิด (ที่คอมร้าน เปิด Start menu &gt; SKPPOS &gt; เปิดใช้นอกร้าน)</b>}</p>
+        <p className="muted">นอกร้าน: เช็คราคาใช้ PIN • จัดการระบบใช้รหัสผู้ดูแล • ขายไม่ได้</p>
+        <form onSubmit={savePin} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <input className="search-input" type="password" inputMode="numeric" aria-label="PIN ใหม่" placeholder={remote.hasPin ? "PIN ใหม่ (ตั้งไว้แล้ว)" : "ตั้ง PIN 6-12 หลัก"} value={pin} onChange={(e) => setPin(e.target.value)} />
+          <button className="button primary">บันทึก PIN</button>
+        </form>
+        {pinMsg && <p className="muted">{pinMsg}</p>}
       </section>
       <section className="panel" style={{ maxWidth: 560 }}>
         <div className="panel-header"><h2 style={{ margin: 0 }}>อัปเดตโปรแกรม</h2></div>

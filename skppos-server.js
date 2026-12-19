@@ -210,15 +210,19 @@ function startUpdater() {
   child.on("exit", (code) => process.exit(code || 1));
   process.on("exit", () => child.kill());
 
-  http.createServer((req, res) => {
+  const frontDoor = (lanAllowed) => http.createServer((req, res) => {
     const headers = { ...req.headers };
     delete headers["x-skppos-lan"];
-    if (isLan(req)) headers["x-skppos-lan"] = "1";
+    if (lanAllowed && isLan(req)) headers["x-skppos-lan"] = "1";
     const up = http.request({ host: "127.0.0.1", port: INNER, method: req.method, path: req.url, headers }, (r) => {
       res.writeHead(r.statusCode, r.headers);
       r.pipe(res);
     });
     up.on("error", () => { if (!res.headersSent) { res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8", "Retry-After": "2" }); } res.end("ระบบกำลังเริ่มทำงาน กรุณารอสักครู่แล้วรีเฟรช"); });
     req.pipe(up);
-  }).listen(PORT, "0.0.0.0", () => console.log(`SKPPOS ${VERSION} ready on port ${PORT}`));
+  });
+  frontDoor(true).listen(PORT, "0.0.0.0", () => console.log(`SKPPOS ${VERSION} ready on port ${PORT}`));
+  // The tunnel (Tailscale Funnel) connects here from loopback: whatever it sends is from outside the shop
+  // A busy port must not take the shop down: only outside access is lost
+  frontDoor(false).on("error", (e) => console.error("tunnel port unavailable:", e.message)).listen(PORT + 1, "127.0.0.1");
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -13,6 +13,7 @@ function isCashierApi(method: string, path: string) {
   if (path === "/api/sales" && method === "POST") return true;
   if (path.startsWith("/api/receipt/") && method === "GET") return true;
   if (path === "/api/lookup" && method === "GET") return true;
+  if (path === "/api/lookup/pin") return true;
   if (path.startsWith("/api/uploads/") && method === "GET") return true;
   return false;
 }
@@ -22,14 +23,22 @@ export function proxy(request: NextRequest) {
   const isApi = pathname.startsWith("/api/");
   const onLan = request.headers.get(LAN_HEADER) === "1";
 
-  // Outside the shop network: price / stock lookup only, read-only.
-  if (!onLan) {
-    if (pathname === "/lookup" || pathname === "/api/lookup") return NextResponse.next();
-    if (isApi) return NextResponse.json({ error: "นอกเครือข่ายร้าน ดูราคาและจำนวนสินค้าได้อย่างเดียว" }, { status: 403 });
-    return NextResponse.redirect(new URL("/lookup", request.url));
-  }
-
   const loggedIn = isValidAdminSession(request.cookies.get(adminSessionCookie)?.value);
+
+  // Outside the shop network: price lookup (PIN, checked by the route) and, after admin login, everything but selling.
+  if (!onLan) {
+    if (pathname === "/lookup" || pathname === "/api/lookup" || pathname === "/api/lookup/pin") return NextResponse.next();
+    if (pathname === "/admin/login" || pathname.startsWith("/api/auth/")) return NextResponse.next();
+    if (pathname.startsWith("/api/sales") && request.method !== "GET") {
+      return NextResponse.json({ error: "นอกร้านขายหรือคืนสินค้าไม่ได้", message: "นอกร้านขายหรือคืนสินค้าไม่ได้" }, { status: 403 });
+    }
+    if (pathname === "/") return NextResponse.redirect(new URL(loggedIn ? "/admin" : "/lookup", request.url));
+    if (loggedIn) return NextResponse.next();
+    if (isApi) return NextResponse.json({ error: "ต้องเข้าสู่ระบบผู้ดูแล" }, { status: 401 });
+    const loginUrl = new URL("/admin/login", request.url);
+    loginUrl.searchParams.set("next", pathname);
+    return NextResponse.redirect(loginUrl);
+  }
 
   if (pathname.startsWith("/admin") && pathname !== "/admin/login") {
     if (loggedIn) return NextResponse.next();

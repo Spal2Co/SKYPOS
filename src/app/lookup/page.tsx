@@ -8,7 +8,10 @@ export default function Lookup() {
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => { ref.current?.focus(); }, []);
+  const [locked, setLocked] = useState(false);
+  const [pin, setPin] = useState("");
+  const [pinError, setPinError] = useState("");
+  useEffect(() => { ref.current?.focus(); fetch("/api/lookup", { cache: "no-store" }).then((r) => { if (r.status === 401) setLocked(true); }).catch(() => {}); }, []);
 
   async function search(text: string) {
     const t = text.trim();
@@ -16,9 +19,29 @@ export default function Lookup() {
     setBusy(true);
     try {
       const r = await fetch(`/api/lookup?q=${encodeURIComponent(t)}`, { cache: "no-store" });
+      if (r.status === 401) setLocked(true);
       setItems(r.ok ? (await r.json()).products : []);
     } finally { setBusy(false); }
   }
+
+  async function unlock(e: React.FormEvent) {
+    e.preventDefault(); setPinError("");
+    const r = await fetch("/api/lookup/pin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin }) });
+    setPin("");
+    if (!r.ok) return setPinError((await r.json().catch(() => ({}))).message || "PIN ไม่ถูกต้อง");
+    setLocked(false); search(q);
+  }
+
+  if (locked) return (
+    <main style={{ maxWidth: 360, margin: "0 auto", padding: 16 }}>
+      <h1 style={{ color: "var(--navy)" }}>ใส่ PIN ร้าน</h1>
+      <form onSubmit={unlock} style={{ display: "grid", gap: 10 }}>
+        <input className="search" style={{ width: "100%" }} autoFocus type="password" inputMode="numeric" aria-label="PIN" value={pin} onChange={(e) => setPin(e.target.value)} />
+        <button className="primary-button">ตกลง</button>
+      </form>
+      {pinError && <p style={{ color: "var(--danger)" }}>{pinError}</p>}
+    </main>
+  );
 
   return (
     <main style={{ maxWidth: 640, margin: "0 auto", padding: 16 }}>
@@ -39,6 +62,7 @@ export default function Lookup() {
         ))}
         {!busy && q.trim() && items.length === 0 && <div className="empty">ไม่พบสินค้า</div>}
       </div>
+      <p style={{ textAlign: "center", marginTop: 24 }}><a href="/admin" className="muted">สำหรับผู้ดูแล</a></p>
     </main>
   );
 }

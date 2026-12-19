@@ -25,6 +25,7 @@ Source: "..\dist\app\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubdi
 Source: "run.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "install-task.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "remove-task.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "remote-setup.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Dirs]
 Name: "{commonappdata}\SKPPOS"
@@ -33,14 +34,18 @@ Name: "{commonappdata}\SKPPOS"
 ; Cashier shortcut: Edge app window, prints receipts straight to the default printer (no dialog)
 Name: "{commondesktop}\SKPPOS (หน้าขาย)"; Filename: "{commonpf32}\Microsoft\Edge\Application\msedge.exe"; Parameters: "--kiosk-printing --app=http://localhost:{#Port}/"
 Name: "{commonprograms}\SKPPOS\SKPPOS (หน้าขาย)"; Filename: "{commonpf32}\Microsoft\Edge\Application\msedge.exe"; Parameters: "--kiosk-printing --app=http://localhost:{#Port}/"
+Name: "{commonprograms}\SKPPOS\เปิดใช้นอกร้าน"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\remote-setup.ps1"""
 Name: "{commonprograms}\SKPPOS\โฟลเดอร์ข้อมูลและสำรอง"; Filename: "{commonappdata}\SKPPOS"
 
 [Run]
 Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""SKPPOS"""; Flags: runhidden
 Filename: "netsh"; Parameters: "advfirewall firewall add rule name=""SKPPOS"" dir=in action=allow protocol=TCP localport={#Port} profile=private,domain"; Flags: runhidden
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\install-task.ps1"" -AppDir ""{app}"""; Flags: runhidden; StatusMsg: "กำลังเริ่มระบบ..."
+; Optional, interactive installs only (needs the owner to sign in to Tailscale in a browser)
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\remote-setup.ps1"""; Description: "เปิดใช้งานจากนอกร้าน (ต้องมีอินเทอร์เน็ตและบัญชี Tailscale)"; Flags: postinstall skipifsilent unchecked nowait
 
 [UninstallRun]
+Filename: "{commonpf64}\Tailscale\tailscale.exe"; Parameters: "funnel reset"; Flags: runhidden skipifdoesntexist; RunOnceId: "FunnelOff"
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\remove-task.ps1"""; Flags: runhidden; RunOnceId: "RemoveTask"
 Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""SKPPOS"""; Flags: runhidden; RunOnceId: "RemoveFw"
 
@@ -77,7 +82,7 @@ end;
 procedure InitializeWizard;
 begin
   PwPage := CreateInputQueryPage(wpSelectDir, 'รหัสผ่านผู้ดูแล', 'ตั้งรหัสผ่านสำหรับเข้าเมนูผู้ดูแล (ชื่อผู้ใช้: admin)', 'พนักงานขายไม่ต้องใช้รหัสผ่าน ใช้เฉพาะเมนูจัดการสินค้า/สต็อก/รายงาน');
-  PwPage.Add('รหัสผ่านผู้ดูแล (อย่างน้อย 6 ตัวอักษร):', True);
+  PwPage.Add('รหัสผ่านผู้ดูแล (อย่างน้อย 8 ตัวอักษร):', True);
   PwPage.Add('ยืนยันรหัสผ่าน:', True);
 end;
 
@@ -92,7 +97,7 @@ begin
   Result := True;
   if CurPageID = PwPage.ID then
   begin
-    if Length(PwPage.Values[0]) < 6 then begin MsgBox('รหัสผ่านต้องยาวอย่างน้อย 6 ตัวอักษร', mbError, MB_OK); Result := False; end
+    if Length(PwPage.Values[0]) < 8 then begin MsgBox('รหัสผ่านต้องยาวอย่างน้อย 8 ตัวอักษร', mbError, MB_OK); Result := False; end
     else if PwPage.Values[0] <> PwPage.Values[1] then begin MsgBox('รหัสผ่านทั้งสองช่องไม่ตรงกัน', mbError, MB_OK); Result := False; end;
   end;
 end;
