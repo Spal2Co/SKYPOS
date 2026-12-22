@@ -14,7 +14,7 @@ export default function SettingsPage() {
   const [v, setV] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState("");
   const [pin, setPin] = useState("");
-  const [remote, setRemote] = useState<{ hasPin: boolean; remoteUrl: string }>({ hasPin: false, remoteUrl: "" });
+  const [remote, setRemote] = useState<{ hasPin: boolean; remoteUrl: string; shopNet?: { ok: boolean; reason: string } }>({ hasPin: false, remoteUrl: "" });
   const [pinMsg, setPinMsg] = useState("");
   const [up, setUp] = useState<UpdateStatus | null>(null);
   const [qr, setQr] = useState({ version: 0, missing: false });
@@ -68,7 +68,8 @@ export default function SettingsPage() {
       <section className="panel" style={{ maxWidth: 560 }}>
         <div className="panel-header"><h2 style={{ margin: 0 }}>ใช้งานจากนอกร้าน</h2></div>
         <p>ลิงก์นอกร้าน: {remote.remoteUrl ? <a href={remote.remoteUrl}><b>{remote.remoteUrl}</b></a> : <b>ยังไม่เปิด (ที่คอมร้าน เปิด Start menu &gt; SKPPOS &gt; เปิดใช้นอกร้าน)</b>}</p>
-        <p className="muted">นอกร้าน: เช็คราคาใช้ PIN • จัดการระบบใช้รหัสผู้ดูแล • ขายไม่ได้</p>
+        <p className="muted">นอกร้าน: เช็คราคาใช้ PIN • จัดการระบบใช้รหัสผู้ดูแล • ขายไม่ได้ (ขายได้เฉพาะตอนมือถืออยู่ใน Wi-Fi ร้านและล็อกอินแล้ว)</p>
+        {remote.remoteUrl && <p className="muted">ตรวจว่าอยู่ในร้านไหม (ใช้ขายผ่านลิงก์นี้): <b>{remote.shopNet?.ok ? "พร้อมใช้งาน" : `ใช้ไม่ได้ — ${remote.shopNet?.reason ?? ""}`}</b></p>}
         <form onSubmit={savePin} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <input className="search-input" type="password" inputMode="numeric" aria-label="PIN ใหม่" placeholder={remote.hasPin ? "PIN ใหม่ (ตั้งไว้แล้ว)" : "ตั้ง PIN 6-12 หลัก"} value={pin} onChange={(e) => setPin(e.target.value)} />
           <button className="button primary">บันทึก PIN</button>

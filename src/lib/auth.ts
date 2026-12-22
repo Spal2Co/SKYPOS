@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 
 const COOKIE_NAME = "skppos_admin_session";
-const HOURS_8 = 60 * 60 * 8;
+const ONE_DAY = 60 * 60 * 24; // phones keep the login for the day; the next day asks again
 
 function secret() {
   return process.env.AUTH_SECRET || "skppos-development-secret-change-this-on-server";
@@ -23,9 +23,9 @@ export function isValidToken(scope: string, value: string | undefined) {
 
 const adminScope = () => `admin:${process.env.ADMIN_PASSWORD || ""}`;
 
-export const createAdminSession = () => signToken(adminScope(), HOURS_8);
+export const createAdminSession = () => signToken(adminScope(), ONE_DAY);
 export const isValidAdminSession = (value: string | undefined) => isValidToken(adminScope(), value);
-export const adminSessionMaxAge = HOURS_8;
+export const adminSessionMaxAge = ONE_DAY;
 
 export async function isAdminAuthenticated() {
   const store = await cookies();

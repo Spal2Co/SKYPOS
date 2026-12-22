@@ -10,12 +10,17 @@ function remoteUrl() {
   try { return readFileSync(path.join(path.dirname(uploadsDir()), "remote-url.txt"), "utf8").replace(/^\uFEFF/, "").trim(); } catch { return ""; }
 }
 
+// Written by skppos-server.js: can a phone on the shop Wi-Fi sell through the https link?
+function shopNetStatus() {
+  try { const d = JSON.parse(readFileSync(path.join(path.dirname(uploadsDir()), "shop-net.json"), "utf8")); return { ok: !!d.ok, reason: String(d.reason || "") }; } catch { return { ok: false, reason: "ยังไม่ได้ตรวจ" }; }
+}
+
 const KEYS = ["shopName", "shopAddress", "shopPhone", "shopTaxId", "receiptFooter"];
 
 export async function GET() {
   const rows = await prisma.setting.findMany();
   const values = Object.fromEntries(rows.filter((r) => KEYS.includes(r.key)).map((r) => [r.key, r.value]));
-  return NextResponse.json({ ...values, hasPin: rows.some((r) => r.key === PIN_SETTING), remoteUrl: remoteUrl() });
+  return NextResponse.json({ ...values, hasPin: rows.some((r) => r.key === PIN_SETTING), remoteUrl: remoteUrl(), shopNet: shopNetStatus() });
 }
 
 export async function PUT(request: Request) {
