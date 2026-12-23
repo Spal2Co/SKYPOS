@@ -27,9 +27,22 @@ export const createAdminSession = () => signToken(adminScope(), ONE_DAY);
 export const isValidAdminSession = (value: string | undefined) => isValidToken(adminScope(), value);
 export const adminSessionMaxAge = ONE_DAY;
 
+// Stock staff: logged in per browser session (no remembered login), and never longer than half a day
+const STOCK_COOKIE = "skppos_stock_session";
+export const stockSessionCookie = STOCK_COOKIE;
+export const createStockSession = () => signToken("stock", 60 * 60 * 12);
+export const isValidStockSession = (value: string | undefined) => isValidToken("stock", value);
+
 export async function isAdminAuthenticated() {
   const store = await cookies();
   return isValidAdminSession(store.get(COOKIE_NAME)?.value);
 }
+
+export async function isStockAuthenticated() {
+  return isValidStockSession((await cookies()).get(STOCK_COOKIE)?.value);
+}
+
+/** Admin or stock staff: may see cost prices and manage stock */
+export const isStaffAuthenticated = async () => (await isAdminAuthenticated()) || (await isStockAuthenticated());
 
 export const adminSessionCookie = COOKIE_NAME;

@@ -72,8 +72,11 @@ function localV6Keys(ifaces = os.networkInterfaces()) {
   const keys = new Set();
   for (const list of Object.values(ifaces)) for (const a of list || []) {
     if (a.family !== "IPv6" || a.internal) continue;
-    const first = parseInt(a.address.split(":")[0] || "0", 16);
-    if (first >= 0x2000 && first <= 0x3fff) keys.add(netKey(a.address)); // global unicast only: not link-local, not private (fd..)
+    const [g0, g1] = a.address.split(":").map((g) => parseInt(g || "0", 16));
+    // global unicast only: not link-local, not private (fd..), and not Teredo (2001:0::/32) or 6to4 (2002::/16),
+    // whose first 64 bits are shared with strangers
+    const tunnel = (g0 === 0x2001 && g1 === 0) || g0 === 0x2002;
+    if (g0 >= 0x2000 && g0 <= 0x3fff && !tunnel) keys.add(netKey(a.address));
   }
   return [...keys];
 }

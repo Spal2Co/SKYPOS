@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { isAdminAuthenticated } from '@/lib/auth';
+import { isStaffAuthenticated } from '@/lib/auth';
 import { nextBarcode, nextSku } from '@/lib/codes';
 import { variantName } from '@/lib/variant';
 
@@ -8,7 +8,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const activeOnly = searchParams.get('active') === 'true';
   const products = await prisma.product.findMany({ where: activeOnly ? { active: true } : undefined, include: { category: true, unit: true, barcodes: true }, orderBy: { name: 'asc' } });
-  const admin = await isAdminAuthenticated();
+  const admin = await isStaffAuthenticated();
   return NextResponse.json({ products: products.map(p => ({ ...p, costPrice: admin ? Number(p.costPrice) : 0, sellingPrice: Number(p.sellingPrice), minPrice: p.minPrice === null ? null : Number(p.minPrice), stockQty: Number(p.stockQty), minStock: Number(p.minStock), reorderPoint: Number(p.reorderPoint), barcodes: p.barcodes.map(b => ({ ...b, quantity: Number(b.quantity) })) })) });
 }
 

@@ -14,7 +14,7 @@ export default function SettingsPage() {
   const [v, setV] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState("");
   const [pin, setPin] = useState("");
-  const [remote, setRemote] = useState<{ hasPin: boolean; remoteUrl: string; shopNet?: { ok: boolean; reason: string } }>({ hasPin: false, remoteUrl: "" });
+  const [remote, setRemote] = useState<{ hasPin: boolean; stockUser?: string; hasStockPin?: boolean; remoteUrl: string; shopNet?: { ok: boolean; reason: string } }>({ hasPin: false, remoteUrl: "" });
   const [pinMsg, setPinMsg] = useState("");
   const [up, setUp] = useState<UpdateStatus | null>(null);
   const [qr, setQr] = useState({ version: 0, missing: false });
@@ -40,6 +40,20 @@ export default function SettingsPage() {
     if (!r.ok) return setPinMsg((await r.json().catch(() => ({}))).message || "บันทึกไม่สำเร็จ");
     setPin(""); setPinMsg("บันทึก PIN แล้ว"); setRemote((x) => ({ ...x, hasPin: true }));
   }
+  const [stock, setStock] = useState({ user: "", pin: "" });
+  const [stockMsg, setStockMsg] = useState("");
+  useEffect(() => { setStock((s) => ({ ...s, user: remote.stockUser ?? "" })); }, [remote.stockUser]);
+  async function saveStock(e: React.FormEvent) {
+    e.preventDefault();
+    const r = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stockUser: stock.user, stockPin: stock.pin }) });
+    if (!r.ok) return setStockMsg((await r.json().catch(() => ({}))).message || "บันทึกไม่สำเร็จ");
+    setStock((s) => ({ ...s, pin: "" })); setStockMsg("บันทึกบัญชีสต็อกแล้ว"); setRemote((x) => ({ ...x, stockUser: stock.user.trim().toLowerCase(), hasStockPin: true }));
+  }
+  async function removeStock() {
+    if (!confirm("ปิดบัญชีสต็อก? (คนที่ล็อกอินอยู่จะหลุดภายใน 12 ชั่วโมง)")) return;
+    const r = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stockRemove: true }) });
+    if (r.ok) { setStock({ user: "", pin: "" }); setStockMsg("ปิดบัญชีสต็อกแล้ว"); setRemote((x) => ({ ...x, stockUser: "", hasStockPin: false })); }
+  }
   async function save() {
     const r = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(v) });
     setMsg(r.ok ? "บันทึกแล้ว" : "บันทึกไม่สำเร็จ");
@@ -53,6 +67,17 @@ export default function SettingsPage() {
           </label>
         ))}
         <div><button className="button primary" onClick={save}>บันทึก</button> {msg && <span className="muted">{msg}</span>}</div>
+      </section>
+      <section className="panel" style={{ maxWidth: 560 }}>
+        <div className="panel-header"><h2 style={{ margin: 0 }}>บัญชีพนักงานสต็อก</h2></div>
+        <p className="muted">ทำได้เฉพาะงานสต็อก (สินค้า หมวดหมู่ สต็อก จัดซื้อ) แก้ตั้งค่า/ดูยอดขายไม่ได้ ล็อกอินได้เฉพาะตอนอยู่ที่ร้าน และไม่จำการล็อกอิน (ปิดเบราว์เซอร์แล้วต้องล็อกอินใหม่)</p>
+        <form onSubmit={saveStock} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <input className="search-input" aria-label="ชื่อผู้ใช้สต็อก" placeholder="ชื่อผู้ใช้ (a-z 0-9)" autoCapitalize="none" value={stock.user} onChange={(e) => setStock({ ...stock, user: e.target.value })} />
+          <input className="search-input" type="password" inputMode="numeric" aria-label="PIN สต็อก" placeholder={remote.hasStockPin ? "PIN ใหม่ (เว้นว่าง = ใช้เดิม)" : "PIN 6-12 หลัก"} value={stock.pin} onChange={(e) => setStock({ ...stock, pin: e.target.value })} />
+          <button className="button primary">บันทึก</button>
+          {remote.hasStockPin && <button type="button" className="button" onClick={removeStock}>ปิดบัญชีสต็อก</button>}
+        </form>
+        {stockMsg && <p className="muted">{stockMsg}</p>}
       </section>
       <section className="panel" style={{ maxWidth: 560 }}>
         <div className="panel-header"><h2 style={{ margin: 0 }}>QR รับเงินโอน</h2></div>

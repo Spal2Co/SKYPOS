@@ -23,7 +23,7 @@ export default function PurchasesPage() {
 
   async function load() {
     const [s, p] = await Promise.all([fetch('/api/suppliers'), fetch('/api/products?active=true')]);
-    setSuppliers(await s.json()); setProducts(await p.json());
+    setSuppliers(await s.json()); setProducts((await p.json()).products ?? []);
   }
   useEffect(() => { load(); }, []);
   const selected = products.find((p) => p.id === productId);
