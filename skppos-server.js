@@ -44,7 +44,7 @@ function isLan(req) {
 const REMOTE_URL_FILE = path.join(DATA_DIR, "remote-url.txt");
 const SHOP_NET_STATUS = path.join(DATA_DIR, "shop-net.json");
 const MARK_XFF = "203.0.113.7", MARK_SRC = "203.0.113.8:1"; // documentation addresses (RFC 5737)
-let shopNet = null; // { mode: "src" | "xff", key }
+let shopNets = []; // [{ mode: "src" | "xff", key }], one per address family this PC reaches the tunnel with
 
 // IPv4 as is; IPv6 by its /64 (devices on one LAN share it)
 function netKey(ip) {
@@ -59,30 +59,46 @@ function netKey(ip) {
 const srcIp = (v) => { const m = /^\[?([^\]]+?)\]?:\d+$/.exec(String(v || "").trim()); return m ? m[1] : null; };
 const lastXff = (v) => String(v || "").split(",").map((s) => s.trim()).filter(Boolean).pop() || null;
 const callerIp = (req, mode) => (mode === "src" ? srcIp(req.headers["tailscale-ingress-src"]) : lastXff(req.headers["x-forwarded-for"]));
+const isShopCaller = (req) => shopNets.some((n) => { const ip = callerIp(req, n.mode); return !!ip && netKey(ip) === n.key; });
 
-function setShopNet(next, reason) {
-  shopNet = next;
-  try { fs.writeFileSync(SHOP_NET_STATUS, JSON.stringify({ ok: !!next, reason, checkedAt: new Date().toISOString() })); } catch {}
+function setShopNets(next, reason) {
+  shopNets = next;
+  try { fs.writeFileSync(SHOP_NET_STATUS, JSON.stringify({ ok: next.length > 0, reason, checkedAt: new Date().toISOString() })); } catch {}
+}
+
+// One request to our own tunnel link, forced to IPv4 or IPv6
+function whoami(url, family) {
+  return new Promise((resolve, reject) => {
+    const lib = url.startsWith("https:") ? require("https") : http;
+    const req = lib.get(url + "/__skppos-whoami", { family, timeout: 10000, headers: { "X-Forwarded-For": MARK_XFF, "Tailscale-Ingress-Src": MARK_SRC, "User-Agent": "SKPPOS-selfcheck" } }, (r) => {
+      let body = "";
+      r.on("data", (c) => (body += c));
+      r.on("end", () => { try { resolve(JSON.parse(body)); } catch (e) { reject(e); } });
+    });
+    req.on("timeout", () => req.destroy(new Error("timeout")));
+    req.on("error", reject);
+  });
 }
 
 async function probeShopNet() {
   let url = "";
   try { url = fs.readFileSync(REMOTE_URL_FILE, "utf8").replace(/^\uFEFF/, "").trim().replace(/\/+$/, ""); } catch {}
-  if (!url) return setShopNet(null, "ยังไม่ได้เปิดใช้งานจากนอกร้าน");
-  if (!/^(https:\/\/|http:\/\/127\.0\.0\.1[:/])/.test(url)) return setShopNet(null, "ลิงก์นอกร้านไม่ถูกต้อง");
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 10000);
-  try {
-    const r = await fetch(url + "/__skppos-whoami", { signal: ctl.signal, headers: { "X-Forwarded-For": MARK_XFF, "Tailscale-Ingress-Src": MARK_SRC, "User-Agent": "SKPPOS-selfcheck" } });
-    const d = await r.json();
-    const src = srcIp(d.src), xff = lastXff(d.xff);
-    if (src && d.src !== MARK_SRC && netKey(src)) return setShopNet({ mode: "src", key: netKey(src) }, "พร้อมใช้งาน");
-    if (xff && xff !== MARK_XFF && netKey(xff)) return setShopNet({ mode: "xff", key: netKey(xff) }, "พร้อมใช้งาน");
-    setShopNet(null, "อุโมงค์ไม่ส่งที่อยู่ผู้ใช้มาอย่างน่าเชื่อถือ");
-  } catch (e) {
-    // keep the last known address on a network hiccup
-    if (!shopNet) setShopNet(null, "ตรวจไม่สำเร็จ (ต้องมีอินเทอร์เน็ต): " + (e && e.message || e));
-  } finally { clearTimeout(timer); }
+  if (!url) return setShopNets([], "ยังไม่ได้เปิดใช้งานจากนอกร้าน");
+  if (!/^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)[:/])/.test(url)) return setShopNets([], "ลิงก์นอกร้านไม่ถูกต้อง");
+  const results = await Promise.allSettled([4, 6].map((family) => whoami(url, family)));
+  const found = [];
+  let untrusted = false, failed = null;
+  results.forEach((r, i) => {
+    if (r.status === "rejected") { if (i === 0) failed = r.reason && r.reason.message; return; } // no IPv6 route is normal
+    const d = r.value, src = srcIp(d.src), xff = lastXff(d.xff);
+    if (src && d.src !== MARK_SRC && netKey(src)) found.push({ mode: "src", key: netKey(src), v: i === 0 ? "IPv4" : "IPv6" });
+    else if (xff && xff !== MARK_XFF && netKey(xff)) found.push({ mode: "xff", key: netKey(xff), v: i === 0 ? "IPv4" : "IPv6" });
+    else untrusted = true;
+  });
+  if (found.length) return setShopNets(found.map(({ mode, key }) => ({ mode, key })), "พร้อมใช้งาน (" + found.map((n) => n.v).join(" + ") + ")");
+  if (untrusted) return setShopNets([], "อุโมงค์ไม่ส่งที่อยู่ผู้ใช้มาอย่างน่าเชื่อถือ");
+  // keep the last known addresses on a network hiccup
+  if (!shopNets.length) setShopNets([], "ตรวจไม่สำเร็จ (ต้องมีอินเทอร์เน็ต): " + failed);
 }
 
 // ---------- database: baseline + versioned migrations ----------
@@ -269,11 +285,11 @@ function startUpdater() {
     if (!lanAllowed) {
       if (req.url.startsWith("/__skppos-whoami")) {
         res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-        return res.end(JSON.stringify({ src: req.headers["tailscale-ingress-src"] || null, xff: req.headers["x-forwarded-for"] || null }));
+        // also what a phone sees when it opens the link: does the shop recognise it as being in the shop?
+        return res.end(JSON.stringify({ src: req.headers["tailscale-ingress-src"] || null, xff: req.headers["x-forwarded-for"] || null, inShop: isShopCaller(req) }));
       }
       // from the shop's own public address: same rights as the shop network, once logged in (checked by proxy.ts)
-      const ip = shopNet && callerIp(req, shopNet.mode);
-      if (ip && netKey(ip) === shopNet.key) headers["x-skppos-shop"] = "1";
+      if (isShopCaller(req)) headers["x-skppos-shop"] = "1";
     }
     const up = http.request({ host: "127.0.0.1", port: INNER, method: req.method, path: req.url, headers }, (r) => {
       res.writeHead(r.statusCode, r.headers);
