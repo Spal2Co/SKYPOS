@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const http = require("http");
 const net = require("net");
+const os = require("os");
 const crypto = require("crypto");
 const { execFile, spawn } = require("child_process");
 
@@ -66,6 +67,17 @@ function setShopNets(next, reason) {
   try { fs.writeFileSync(SHOP_NET_STATUS, JSON.stringify({ ok: next.length > 0, reason, checkedAt: new Date().toISOString() })); } catch {}
 }
 
+// This PC's own public IPv6 /64 prefixes: phones on the same Wi-Fi share them (the tunnel probe may only reach us over IPv4)
+function localV6Keys(ifaces = os.networkInterfaces()) {
+  const keys = new Set();
+  for (const list of Object.values(ifaces)) for (const a of list || []) {
+    if (a.family !== "IPv6" || a.internal) continue;
+    const first = parseInt(a.address.split(":")[0] || "0", 16);
+    if (first >= 0x2000 && first <= 0x3fff) keys.add(netKey(a.address)); // global unicast only: not link-local, not private (fd..)
+  }
+  return [...keys];
+}
+
 // One request to our own tunnel link, forced to IPv4 or IPv6
 function whoami(url, family) {
   return new Promise((resolve, reject) => {
@@ -95,7 +107,12 @@ async function probeShopNet() {
     else if (xff && xff !== MARK_XFF && netKey(xff)) found.push({ mode: "xff", key: netKey(xff), v: i === 0 ? "IPv4" : "IPv6" });
     else untrusted = true;
   });
-  if (found.length) return setShopNets(found.map(({ mode, key }) => ({ mode, key })), "พร้อมใช้งาน (" + found.map((n) => n.v).join(" + ") + ")");
+  if (found.length) {
+    const nets = found.map(({ mode, key }) => ({ mode, key }));
+    const v = found.map((n) => n.v);
+    for (const key of localV6Keys()) if (!nets.some((n) => n.key === key)) { nets.push({ mode: found[0].mode, key }); if (!v.includes("IPv6")) v.push("IPv6"); }
+    return setShopNets(nets, "พร้อมใช้งาน (" + v.join(" + ") + ")");
+  }
   if (untrusted) return setShopNets([], "อุโมงค์ไม่ส่งที่อยู่ผู้ใช้มาอย่างน่าเชื่อถือ");
   // keep the last known addresses on a network hiccup
   if (!shopNets.length) setShopNets([], "ตรวจไม่สำเร็จ (ต้องมีอินเทอร์เน็ต): " + failed);
