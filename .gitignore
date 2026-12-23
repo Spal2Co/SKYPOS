@@ -13,3 +13,6 @@ SKYPOS/
 Untitled-*.ps1
 outstanding)
 .continue/
+
+# personal files (shop links etc.), never commit
+/private/

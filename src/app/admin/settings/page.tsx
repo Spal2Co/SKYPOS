@@ -67,7 +67,13 @@ export default function SettingsPage() {
       </section>
       <section className="panel" style={{ maxWidth: 560 }}>
         <div className="panel-header"><h2 style={{ margin: 0 }}>ใช้งานจากนอกร้าน</h2></div>
-        <p>ลิงก์นอกร้าน: {remote.remoteUrl ? <a href={remote.remoteUrl}><b>{remote.remoteUrl}</b></a> : <b>ยังไม่เปิด (ที่คอมร้าน เปิด Start menu &gt; SKPPOS &gt; เปิดใช้นอกร้าน)</b>}</p>
+        {remote.remoteUrl ? (
+          <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/api/remote-qr" alt="QR เปิดลิงก์ร้าน" width={180} height={180} style={{ border: "1px solid var(--line)", borderRadius: 8 }} />
+            <div><p style={{ marginTop: 0 }}>สแกนด้วยมือถือเพื่อเปิดระบบ</p><a href={remote.remoteUrl}><b style={{ wordBreak: "break-all" }}>{remote.remoteUrl}</b></a><p><a className="button" href="/api/remote-qr" target="_blank" rel="noreferrer">เปิดรูป QR เต็ม (พิมพ์ได้)</a></p></div>
+          </div>
+        ) : <p>ลิงก์นอกร้าน: <b>ยังไม่เปิด (ที่คอมร้าน เปิด Start menu &gt; SKPPOS &gt; เปิดใช้นอกร้าน)</b></p>}
         <p className="muted">นอกร้าน: เช็คราคาใช้ PIN • จัดการระบบใช้รหัสผู้ดูแล • ขายไม่ได้ (ขายได้เฉพาะตอนมือถืออยู่ใน Wi-Fi ร้านและล็อกอินแล้ว)</p>
         {remote.remoteUrl && <p className="muted">ตรวจว่าอยู่ในร้านไหม (ใช้ขายผ่านลิงก์นี้): <b>{remote.shopNet?.ok ? "พร้อมใช้งาน" : `ใช้ไม่ได้ — ${remote.shopNet?.reason ?? ""}`}</b></p>}
         <form onSubmit={savePin} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
