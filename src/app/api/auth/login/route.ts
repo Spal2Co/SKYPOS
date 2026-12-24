@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminSessionCookie, adminSessionMaxAge, createAdminSession, createStockSession, stockSessionCookie } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { hashStockPin, STOCK_PIN_SETTING, STOCK_USER_SETTING } from "@/lib/pin";
+import { hashStockPin, loadStockAccounts } from "@/lib/pin";
 import { isLocked, LOCKED_MESSAGE, recordFailure } from "@/lib/throttle";
 
 const fail = (message: string, status: number) => NextResponse.json({ ok: false, message }, { status });
@@ -19,11 +19,11 @@ export async function POST(request: Request) {
 
   // Stock staff: only from the shop network (a PIN is too short to expose to the internet)
   if (username !== ADMIN_USERNAME) {
-    const rows = await prisma.setting.findMany({ where: { key: { in: [STOCK_USER_SETTING, STOCK_PIN_SETTING] } } });
-    const get = (k: string) => rows.find((r) => r.key === k)?.value || "";
+    const accounts = await loadStockAccounts();
     // Outside the shop a correct PIN is answered like a wrong one, so nobody can use the login to guess it
     const inShop = onLan || request.headers.get("x-skppos-shop") === "1";
-    if (inShop && get(STOCK_USER_SETTING) && username.toLowerCase() === get(STOCK_USER_SETTING) && hashStockPin(password) === get(STOCK_PIN_SETTING)) {
+    const hash = hashStockPin(password);
+    if (inShop && accounts.some((a) => a.user === username.toLowerCase() && a.hash === hash)) {
       const response = NextResponse.json({ ok: true });
       // no maxAge: the browser forgets the login when it is closed
       response.cookies.set(stockSessionCookie, createStockSession(), { httpOnly: true, sameSite: "lax", secure: !onLan, path: "/" });
