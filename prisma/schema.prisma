@@ -87,6 +87,7 @@ model Product {
   style           String?
   stockQty        Decimal @default(0)
   minStock        Decimal @default(0)
+  cartonSize      Decimal?
   reorderPoint    Decimal @default(0)
   imageUrl        String?
   active          Boolean          @default(true)

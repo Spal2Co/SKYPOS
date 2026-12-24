@@ -1,8 +1,9 @@
 "use client";
+import { cartonNote } from "@/lib/carton";
 import { useEffect, useRef, useState } from "react";
 import { groupProducts } from "@/lib/variant";
 
-type Item = { sku: string; name: string; groupName: string | null; price: number; stock: number; unit: string };
+type Item = { sku: string; name: string; groupName: string | null; price: number; stock: number; cartonSize: number | null; unit: string };
 
 export default function Lookup() {
   const [q, setQ] = useState("");
@@ -71,7 +72,7 @@ function Row({ p }: { p: Item }) {
             <div><b>{p.name}</b><div className="muted">{p.sku}</div></div>
             <div style={{ textAlign: "right" }}>
               <div style={{ fontSize: 22, fontWeight: 800, color: "var(--teal)" }}>฿{p.price.toLocaleString()}</div>
-              <div style={{ color: p.stock > 0 ? "var(--success)" : "var(--danger)" }}>คงเหลือ {p.stock} {p.unit}</div>
+              <div style={{ color: p.stock > 0 ? "var(--success)" : "var(--danger)" }}>คงเหลือ {p.stock} {p.unit}{cartonNote(p.stock, p.cartonSize)}</div>
             </div>
           </div>
   );

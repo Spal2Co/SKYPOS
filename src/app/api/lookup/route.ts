@@ -16,11 +16,11 @@ export async function GET(request: Request) {
   if (!q) return NextResponse.json({ products: [] });
   const products = await prisma.product.findMany({
     where: { active: true, OR: [{ name: { contains: q } }, { sku: { contains: q } }, { barcodes: { some: { barcode: q } } }] },
-    select: { sku: true, name: true, groupName: true, sellingPrice: true, stockQty: true, unit: { select: { symbol: true, name: true } } },
+    select: { sku: true, name: true, groupName: true, sellingPrice: true, stockQty: true, cartonSize: true, unit: { select: { symbol: true, name: true } } },
     orderBy: { name: "asc" },
     take: 300,
   });
   return NextResponse.json({
-    products: products.map((p) => ({ sku: p.sku, name: p.name, groupName: p.groupName, price: Number(p.sellingPrice), stock: Number(p.stockQty), unit: p.unit.symbol || p.unit.name })),
+    products: products.map((p) => ({ sku: p.sku, name: p.name, groupName: p.groupName, price: Number(p.sellingPrice), stock: Number(p.stockQty), cartonSize: p.cartonSize === null ? null : Number(p.cartonSize), unit: p.unit.symbol || p.unit.name })),
   });
 }

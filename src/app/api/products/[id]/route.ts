@@ -10,6 +10,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     const data: any = {};
     for (const key of ['sku','name','categoryId','unitId','active']) if (b[key] !== undefined) data[key] = key === 'sku' || key === 'name' ? String(b[key]).trim() : b[key];
     for (const key of ['costPrice','sellingPrice','minStock','reorderPoint']) if (b[key] !== undefined) data[key] = Number(b[key]);
+    if (b.cartonSize !== undefined) data.cartonSize = Number(b.cartonSize) > 0 ? Number(b.cartonSize) : null;
     if (b.minPrice !== undefined) data.minPrice = b.minPrice === '' || b.minPrice === null ? null : Number(b.minPrice);
     for (const key of ['groupName','color','size','style']) if (b[key] !== undefined) data[key] = String(b[key] || '').trim() || null;
     // One transaction: a duplicate barcode must not leave the product half-saved or without a barcode

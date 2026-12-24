@@ -44,6 +44,7 @@ CREATE TABLE "Product" (
     "style" TEXT,
     "stockQty" DECIMAL NOT NULL DEFAULT 0,
     "minStock" DECIMAL NOT NULL DEFAULT 0,
+    "cartonSize" DECIMAL,
     "reorderPoint" DECIMAL NOT NULL DEFAULT 0,
     "imageUrl" TEXT,
     "active" BOOLEAN NOT NULL DEFAULT true,

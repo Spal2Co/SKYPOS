@@ -44,6 +44,7 @@ export async function GET(request: Request) {
       minPrice: Number(p.minPrice),
       stockQty: Number(p.stockQty),
       minStock: Number(p.minStock),
+      cartonSize: p.cartonSize === null ? null : Number(p.cartonSize),
       reorderPoint: Number(p.reorderPoint),
     })),
     movements: movements.map((m) => ({

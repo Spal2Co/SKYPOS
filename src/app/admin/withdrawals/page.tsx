@@ -1,7 +1,8 @@
 "use client";
+import { cartonNote } from "@/lib/carton";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-type Product = { id: string; sku: string; name: string; stockQty: number; unit: { name: string; symbol: string | null }; barcodes: { barcode: string }[] };
+type Product = { id: string; sku: string; name: string; stockQty: number; cartonSize: number | null; unit: { name: string; symbol: string | null }; barcodes: { barcode: string }[] };
 type Line = { product: Product; qty: string };
 type Withdrawal = { id: string; docNo: string; destination: string; note: string | null; status: string; createdAt: string; items: { qty: number; unit: string; product: { sku: string; name: string } }[] };
 
@@ -82,14 +83,14 @@ export default function WithdrawalsPage() {
           <input ref={searchRef} className="search-input" autoFocus placeholder="🔎 สแกนบาร์โค้ด / พิมพ์ชื่อ / SKU แล้วกด Enter" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && onEnter()} style={{ width: "100%" }} />
           {matches.length > 0 && <div style={{ display: "grid", gap: 4, marginTop: 6 }}>{matches.map((p) => (
             <button key={p.id} type="button" className="chip" style={{ textAlign: "left", display: "flex", justifyContent: "space-between", gap: 8 }} onClick={() => add(p)}>
-              <span>{p.name} <small>{p.sku}</small></span><span>เหลือ {p.stockQty} {unitOf(p)}</span>
+              <span>{p.name} <small>{p.sku}</small></span><span>เหลือ {p.stockQty} {unitOf(p)}{cartonNote(p.stockQty, p.cartonSize)}</span>
             </button>))}</div>}
         </div>
         <div className="table-wrap"><table><thead><tr><th>สินค้า</th><th>คงเหลือ</th><th>จำนวนเบิก</th><th></th></tr></thead><tbody>
           {lines.map((l) => (
             <tr key={l.product.id}>
               <td><strong>{l.product.name}</strong><small style={{ display: "block" }}>{l.product.sku}</small></td>
-              <td>{l.product.stockQty} {unitOf(l.product)}</td>
+              <td>{l.product.stockQty} {unitOf(l.product)}{cartonNote(l.product.stockQty, l.product.cartonSize)}</td>
               <td><input type="number" min="0.001" step="0.001" aria-label={`จำนวนเบิก ${l.product.name}`} value={l.qty} style={{ width: 90, borderColor: Number(l.qty) > l.product.stockQty ? "var(--danger)" : undefined }}
                 onChange={(e) => setLines((ls) => ls.map((x) => (x.product.id === l.product.id ? { ...x, qty: e.target.value } : x)))} /> {unitOf(l.product)}
                 {Number(l.qty) > l.product.stockQty && <small style={{ color: "var(--danger)", display: "block" }}>เกินสต็อก</small>}</td>

@@ -1,10 +1,13 @@
 "use client";
+import { cartonNote } from "@/lib/carton";
+import ZoomImg from "@/components/ZoomImg";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { qrUrl } from "@/lib/shop-qr";
 
 type Product = {
-  id: string; sku: string; name: string; imageUrl: string | null; sellingPrice: number; stockQty: number;
+  category: { id: string; name: string };
+  id: string; sku: string; name: string; imageUrl: string | null; sellingPrice: number; stockQty: number; cartonSize: number | null;
   unit: { name: string; symbol: string | null }; barcodes: { barcode: string; quantity: number }[];
 };
 type CartItem = Product & { qty: number };
@@ -20,6 +23,7 @@ export default function Home() {
   const [products, setProducts] = useState<Product[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [search, setSearch] = useState("");
+  const [cat, setCat] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [custQ, setCustQ] = useState("");
@@ -51,8 +55,9 @@ export default function Home() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return products;
-    return products.filter((p) => `${p.name} ${p.sku} ${p.barcodes.map((b) => b.barcode).join(" ")}`.toLowerCase().includes(q));
-  }, [products, search]);
+    return products.filter((p) => (!cat || p.category.id === cat) && `${p.name} ${p.sku} ${p.barcodes.map((b) => b.barcode).join(" ")}`.toLowerCase().includes(q));
+  }, [products, search, cat]);
+  const categories = useMemo(() => [...new Map(products.map((p) => [p.category.id, p.category.name])).entries()].sort((a, b) => a[1].localeCompare(b[1], "th")), [products]);
 
   const subtotal = cart.reduce((s, i) => s + i.sellingPrice * i.qty, 0);
   const disc = Math.min(Math.max(Number(discount) || 0, 0), subtotal);
@@ -189,8 +194,15 @@ export default function Home() {
               <h2 style={{ margin: 0 }}>{found.name}</h2>
               <div className="muted">{found.sku}</div>
               <div style={{ fontSize: 30, fontWeight: 800, color: "var(--teal)" }}>฿{baht(found.sellingPrice)}</div>
-              <div>คงเหลือ <b>{found.stockQty}</b> {unitOf(found)}</div>
+              <div>คงเหลือ <b>{found.stockQty}</b> {unitOf(found)}{cartonNote(found.stockQty, found.cartonSize)}</div>
               {mode === "stock" && <StockIn product={found} onSave={receiveStock} onCancel={() => { setFound(null); focusSearch(); }} />}
+            </div>
+          )}
+
+          {categories.length > 1 && (
+            <div className="category-row" style={{ display: "flex", gap: 8, overflowX: "auto", whiteSpace: "nowrap" }}>
+              <button className={`chip${cat === "" ? " active" : ""}`} onClick={() => setCat("")}>ทั้งหมด</button>
+              {categories.map(([id, name]) => <button key={id} className={`chip${cat === id ? " active" : ""}`} onClick={() => setCat(id)}>{name}</button>)}
             </div>
           )}
 
@@ -200,7 +212,7 @@ export default function Home() {
                 onClick={() => { if (mode === "sell") { addToCart(p); focusSearch(); } else setFound(p); }}>
                 <Thumb src={p.imageUrl} className="product-img" />
                 <div className="product-name">{p.name}</div>
-                <div className="product-meta"><b>฿{baht(p.sellingPrice)}</b><span>เหลือ {p.stockQty} {unitOf(p)}</span></div>
+                <div className="product-meta"><b>฿{baht(p.sellingPrice)}</b><span>เหลือ {p.stockQty} {unitOf(p)}{cartonNote(p.stockQty, p.cartonSize)}</span></div>
                 <small>{p.sku}</small>
               </button>
             ))}
@@ -305,5 +317,5 @@ function StockIn({ product, onSave, onCancel }: { product: Product; onSave: (p: 
 
 function Thumb({ src, className }: { src: string | null; className: string }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return src ? <img src={src} alt="" className={className} loading="lazy" /> : <div className={`${className} ph`}>🕯️</div>;
+  return src ? <ZoomImg src={src} className={className} /> : <div className={`${className} ph`}>🕯️</div>;
 }

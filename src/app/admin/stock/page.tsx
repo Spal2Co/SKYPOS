@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useState } from 'react';
 import { groupProducts } from '@/lib/variant';
+import { cartonNote } from '@/lib/carton';
 
 type Product = {
   id: string;
@@ -9,6 +10,7 @@ type Product = {
   name: string;
   groupName: string | null;
   stockQty: number;
+  cartonSize: number | null;
   minStock: number;
   reorderPoint: number;
   unit: { symbol: string };
@@ -112,7 +114,7 @@ export default function StockPage() {
       <section className="stat-grid">
         <div className="stat-card"><span>สินค้าทั้งหมด</span><strong>{products.length}</strong></div>
         <div className="stat-card"><span>ใกล้หมด</span><strong>{lowStock}</strong></div>
-        <div className="stat-card"><span>สินค้าที่เลือก</span><strong>{selected ? selected.stockQty : '-'}</strong></div>
+        <div className="stat-card"><span>สินค้าที่เลือก</span><strong>{selected ? selected.stockQty + cartonNote(selected.stockQty, selected.cartonSize) : '-'}</strong></div>
       </section>
 
       <div className="admin-grid">
@@ -121,7 +123,7 @@ export default function StockPage() {
           <input className="search-input" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && load('')} placeholder="ค้นหาสินค้า..." />
           <div className="table-wrap"><table><thead><tr><th>SKU</th><th>สินค้า</th><th>หมวด</th><th>คงเหลือ</th><th>จุดสั่งซื้อ</th></tr></thead><tbody>
             {groupProducts(products).map((g) => {
-              const rows = g.items.map((p) => <tr key={p.id} className={p.id === selectedId ? 'selected-row' : ''} onClick={() => selectProduct(p.id)}><td>{p.sku}</td><td>{g.name ? '↳ ' : ''}<strong>{p.name}</strong> <small>{p.unit.symbol}</small></td><td>{p.category.name}</td><td><strong className={isLow(p) ? 'stock-low' : ''}>{p.stockQty}</strong></td><td>{p.reorderPoint}</td></tr>);
+              const rows = g.items.map((p) => <tr key={p.id} className={p.id === selectedId ? 'selected-row' : ''} onClick={() => selectProduct(p.id)}><td>{p.sku}</td><td>{g.name ? '↳ ' : ''}<strong>{p.name}</strong> <small>{p.unit.symbol}</small></td><td>{p.category.name}</td><td><strong className={isLow(p) ? 'stock-low' : ''}>{p.stockQty}</strong><small>{cartonNote(p.stockQty, p.cartonSize)}</small></td><td>{p.reorderPoint}</td></tr>);
               if (!g.name) return rows;
               const open = openGroups.has(g.name);
               const low = g.items.filter(isLow).length;
