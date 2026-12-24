@@ -33,6 +33,8 @@ const movementLabels: Record<string, string> = {
   PURCHASE_RETURN: 'คืนซัพพลายเออร์',
   ADJUSTMENT: 'ปรับยอด',
   DAMAGE: 'สินค้าเสียหาย',
+  TRANSFER_OUT: 'เบิกออก',
+  TRANSFER_CANCEL: 'ยกเลิกใบเบิก',
 };
 
 export default function StockPage() {
@@ -142,7 +144,7 @@ export default function StockPage() {
           </form>
           {message && <div className="alert success">{message}</div>}
           {error && <div className="alert error">{error}</div>}
-          <div className="movement-list"><h3>ประวัติล่าสุด</h3>{movements.map((m) => <div className="movement-item" key={m.id}><div><strong>{movementLabels[m.type] || m.type}</strong><small>{new Date(m.createdAt).toLocaleString('th-TH')}{m.note ? ` • ${m.note}` : ''}</small></div><span>{m.type === 'SALE' || m.type === 'DAMAGE' || m.type === 'PURCHASE_RETURN' ? '-' : '+'}{m.qty}<small>คงเหลือ {m.balanceAfter}</small></span></div>)}{selectedId && !movements.length && <p className="muted">ยังไม่มีประวัติ</p>}</div>
+          <div className="movement-list"><h3>ประวัติล่าสุด</h3>{movements.map((m) => <div className="movement-item" key={m.id}><div><strong>{movementLabels[m.type] || m.type}</strong><small>{new Date(m.createdAt).toLocaleString('th-TH')}{m.note ? ` • ${m.note}` : ''}</small></div><span>{m.type === 'SALE' || m.type === 'TRANSFER_OUT' || m.type === 'DAMAGE' || m.type === 'PURCHASE_RETURN' ? '-' : '+'}{m.qty}<small>คงเหลือ {m.balanceAfter}</small></span></div>)}{selectedId && !movements.length && <p className="muted">ยังไม่มีประวัติ</p>}</div>
         </aside>
       </div>
     </section></main>

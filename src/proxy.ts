@@ -23,8 +23,8 @@ function isCashierApi(method: string, path: string) {
 
 // Stock staff: products, categories/units, stock, purchases, labels. Not settings, users, sales history, reports.
 const STOCK_PAGES = ["/admin", "/admin/products", "/admin/categories", "/admin/stock", "/admin/purchases", "/admin/labels"];
-const STOCK_APIS = ["/api/products", "/api/categories", "/api/units", "/api/stock", "/api/purchases", "/api/suppliers"];
-const isStockPath = (path: string) => STOCK_PAGES.includes(path) || STOCK_APIS.some((p) => path === p || path.startsWith(p + "/"));
+const STOCK_APIS = ["/api/products", "/api/categories", "/api/units", "/api/stock", "/api/purchases", "/api/suppliers", "/api/withdrawals"];
+const isStockPath = (path: string) => STOCK_PAGES.includes(path) || path === "/admin/withdrawals" || path.startsWith("/admin/withdrawals/") || STOCK_APIS.some((p) => path === p || path.startsWith(p + "/"));
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

@@ -8,13 +8,14 @@ const cards = [
   ["📊", "สต็อก", "ดูยอดคงเหลือ รับเข้า ปรับยอด และประวัติ", "/admin/stock"],
   ["🧾", "การขาย", "ประวัติใบเสร็จ คืนสินค้า และยอดขาย", "/admin/sales"],
   ["🚚", "จัดซื้อ", "ซัพพลายเออร์และรายการรับสินค้า", "/admin/purchases"],
+  ["📤", "เบิกสินค้า", "เบิกของออกไปอีกร้าน หักสต็อก พิมพ์ใบเบิก", "/admin/withdrawals"],
   ["📈", "รายงาน", "ยอดขาย สินค้าขายดี และสินค้าคงเหลือ", "/admin/reports"],
   ["⚙️", "ตั้งค่าร้าน", "ชื่อร้าน ที่อยู่ หัวใบเสร็จ", "/admin/settings"],
   ["👤", "ผู้ใช้งาน", "Admin / Cashier และสิทธิ์การใช้งาน", "/admin/users"],
 ];
 
 // Stock staff see only the stock-related menus (src/proxy.ts blocks the rest)
-const STOCK_MENUS = new Set(["/admin/products", "/admin/categories", "/admin/stock", "/admin/purchases"]);
+const STOCK_MENUS = new Set(["/admin/products", "/admin/categories", "/admin/stock", "/admin/purchases", "/admin/withdrawals"]);
 
 export default async function AdminHome() {
   const admin = await isAdminAuthenticated();

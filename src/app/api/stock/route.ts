@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { StockMovementType } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 
-const movementTypes = new Set(Object.values(StockMovementType));
+// withdrawals have their own page: the transfer types are not for manual entries
+const movementTypes = new Set(Object.values(StockMovementType).filter((t) => !t.startsWith('TRANSFER')));
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);

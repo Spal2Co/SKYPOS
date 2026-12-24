@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { StockMovementType } from '@prisma/client';
+import { counterUser } from '@/lib/session';
 
 function purchaseNo() { return `PO-${new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 17)}`; }
 
@@ -16,6 +17,8 @@ export async function POST(request: Request) {
     const items = (Array.isArray(body.items) ? body.items : []) as Array<{ productId: string; qty: number; unitCost: number }>;
     if (!supplierId || !items.length) return NextResponse.json({ error: 'กรุณาเลือกซัพพลายเออร์และสินค้า' }, { status: 400 });
 
+// no user row exists on a fresh shop database until the first sale (must run outside the transaction: SQLite single writer)
+    const user = await counterUser();
     const result = await prisma.$transaction(async (tx) => {
       const supplier = await tx.supplier.findUnique({ where: { id: supplierId } });
       if (!supplier || !supplier.active) throw new Error('ไม่พบซัพพลายเออร์');
@@ -33,8 +36,7 @@ export async function POST(request: Request) {
       }
       const discount = Math.max(0, Number(body.discount) || 0);
       const total = Math.max(0, subtotal - discount);
-      const user = await tx.user.findFirst({ where: { active: true } });
-      if (!user) throw new Error('ไม่พบผู้ใช้งานสำหรับบันทึกการจัดซื้อ');
+      
       const purchase = await tx.purchase.create({ data: { purchaseNo: purchaseNo(), supplierId, userId: user.id, status: 'CONFIRMED', subtotal, discount, total, items: { create: purchaseItems } } });
       for (const item of purchaseItems) {
         const product = await tx.product.findUniqueOrThrow({ where: { id: item.productId }, select: { stockQty: true } });

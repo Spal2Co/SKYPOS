@@ -36,6 +36,8 @@ enum StockMovementType {
   PURCHASE_RETURN
   ADJUSTMENT
   DAMAGE
+  TRANSFER_OUT
+  TRANSFER_CANCEL
 }
 
 model User {
@@ -96,6 +98,7 @@ model Product {
   prices          ProductPrice[]
   saleItems       SaleItem[]
   purchaseItems   PurchaseItem[]
+  withdrawalItems WithdrawalItem[]
   stockMovements  StockMovement[]
 
   @@index([name])
@@ -286,4 +289,30 @@ model AuditLog {
 model Setting {
   key   String @id
   value String
+}
+
+// Goods taken out to the other shop (which does not use this system): stock is deducted on save
+model Withdrawal {
+  id          String           @id @default(cuid())
+  docNo       String           @unique
+  destination String
+  note        String?
+  status      DocumentStatus   @default(CONFIRMED)
+  createdAt   DateTime         @default(now())
+  voidedAt    DateTime?
+  items       WithdrawalItem[]
+
+  @@index([createdAt])
+}
+
+model WithdrawalItem {
+  id           String     @id @default(cuid())
+  withdrawalId String
+  productId    String
+  qty          Decimal
+  withdrawal   Withdrawal @relation(fields: [withdrawalId], references: [id], onDelete: Cascade)
+  product      Product    @relation(fields: [productId], references: [id])
+
+  @@index([withdrawalId])
+  @@index([productId])
 }
