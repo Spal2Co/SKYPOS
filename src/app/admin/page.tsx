@@ -11,7 +11,7 @@ const cards = [
   ["📤", "เบิกสินค้า", "เบิกของออกไปอีกร้าน หักสต็อก พิมพ์ใบเบิก", "/admin/withdrawals"],
   ["📈", "รายงาน", "ยอดขาย สินค้าขายดี และสินค้าคงเหลือ", "/admin/reports"],
   ["⚙️", "ตั้งค่าร้าน", "ชื่อร้าน ที่อยู่ หัวใบเสร็จ", "/admin/settings"],
-  ["👤", "ผู้ใช้งาน", "Admin / Cashier และสิทธิ์การใช้งาน", "/admin/users"],
+  ["👤", "ผู้ใช้งาน", "เพิ่ม/ลบบัญชีพนักงานสต็อก และ PIN", "/admin/users"],
 ];
 
 // Stock staff see only the stock-related menus (src/proxy.ts blocks the rest)

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { cartonNote } from "@/lib/carton";
 import ZoomImg from "@/components/ZoomImg";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { resizeToJpeg } from "@/lib/resize-image";
 import { splitOptions, variantName } from "@/lib/variant";
 
@@ -39,7 +39,16 @@ export default function ProductsPage() {
   }
   useEffect(() => { load().catch(() => setError("โหลดข้อมูลไม่สำเร็จ")); }, []);
 
-  function startAdd() { setEditing(null); setForm({ ...emptyForm, categoryId: categories[0]?.id || "", unitId: units[0]?.id || "" }); setImage({ preview: null, dataUrl: null, remove: false }); setError(""); setOpen(true); }
+  // The next new product starts from the last one added (same category, colour, size, prices...): only code, name and barcode are per item
+  const [lastAdd, setLastAdd] = useState<typeof emptyForm | null>(null);
+  const addAgain = useRef(false);
+  const carryOver = (f: typeof emptyForm) => ({ ...f, sku: "", name: "", barcode: "" });
+  // switching category starts a fresh form; the item being typed (code, name, barcode) is kept
+  function changeCategory(categoryId: string) {
+    if (editing) return setForm({ ...form, categoryId });
+    setForm({ ...emptyForm, categoryId, unitId: units[0]?.id || "", sku: form.sku, name: form.name, barcode: form.barcode });
+  }
+  function startAdd() { setEditing(null); setForm(lastAdd && categories.some((c) => c.id === lastAdd.categoryId) ? lastAdd : { ...emptyForm, categoryId: categories[0]?.id || "", unitId: units[0]?.id || "" }); setImage({ preview: null, dataUrl: null, remove: false }); setError(""); setOpen(true); }
   function startEdit(p: Product) { setEditing(p.id); setForm({ groupName:p.groupName ?? "",color:p.color ?? "",size:p.size ?? "",style:p.style ?? "",sku:p.sku,name:p.name,categoryId:p.category.id,unitId:p.unit.id,costPrice:String(p.costPrice),sellingPrice:String(p.sellingPrice),minPrice:p.minPrice===null?"":String(p.minPrice),minStock:String(p.minStock),cartonSize:p.cartonSize?String(p.cartonSize):"",reorderPoint:String(p.reorderPoint),barcode:p.barcodes[0]?.barcode || "" }); setImage({ preview: p.imageUrl, dataUrl: null, remove: false }); setError(""); setOpen(true); }
 
   async function save(e: React.FormEvent) {
@@ -52,8 +61,12 @@ export default function ProductsPage() {
         const up = await fetch(`/api/products/${data.id}/image`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(image.dataUrl ? { dataUrl: image.dataUrl } : { remove: true }) });
         if (!up.ok) throw new Error((await up.json().catch(() => ({}))).error || "บันทึกรูปไม่สำเร็จ");
       }
-      setOpen(false); await load();
-    } catch (err) { setError(err instanceof Error ? err.message : "บันทึกไม่สำเร็จ"); } finally { setLoading(false); }
+      if (!editing) {
+        setLastAdd(carryOver(form));
+        if (addAgain.current) { setForm(carryOver(form)); setImage({ preview: null, dataUrl: null, remove: false }); setNotice(`บันทึก ${data.name} แล้ว กรอกชิ้นถัดไปได้เลย`); await load(); return; }
+      }
+      setOpen(false); setNotice(""); await load();
+    } catch (err) { setError(err instanceof Error ? err.message : "บันทึกไม่สำเร็จ"); } finally { addAgain.current = false; setLoading(false); }
   }
 
   async function pickImage(file: File | undefined) {
@@ -92,9 +105,9 @@ export default function ProductsPage() {
   </section>
   {open && <div className="modal-backdrop"><form onSubmit={save} className="modal"><h2>{editing?"แก้ไขสินค้า":"เพิ่มสินค้า"}</h2><div className="image-field">{image.preview&&!image.remove?<img className="thumb big" src={image.preview} alt=""/>:<div className="thumb big ph">🕯️</div>}<div><label className="secondary-button" style={{display:"inline-block"}}>📷 ถ่ายรูป<input type="file" accept="image/*" capture="environment" hidden onChange={e=>{pickImage(e.target.files?.[0]);e.target.value="";}}/></label> <label className="secondary-button" style={{display:"inline-block"}}>🖼️ เลือกรูป<input type="file" accept="image/*" hidden onChange={e=>{pickImage(e.target.files?.[0]);e.target.value="";}}/></label>{image.preview&&!image.remove&&<> <button type="button" className="secondary-button" onClick={()=>setImage({preview:null,dataUrl:null,remove:true})}>ลบรูป</button></>}<div className="muted" style={{marginTop:6}}>ย่อรูปให้อัตโนมัติ</div></div></div><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
     {([["สินค้าหลัก (ถ้ามีหลายสี/ขนาด/แบบ)","groupName"],["สี","color"],["ขนาด","size"],["แบบ","style"]] as const).map(([label,key])=><label key={key} style={{fontSize:13}}>{label}<input list={key==="groupName"?"group-names":undefined} value={form[key]} onChange={e=>setForm({...form,[key]:e.target.value})} style={input}/></label>)}
-    {[["รหัสสินค้า (เว้นว่าง = อัตโนมัติ)","sku"],["ชื่อสินค้า","name"],["ราคาทุน","costPrice"],["ราคาขาย","sellingPrice"],["ราคาขั้นต่ำ","minPrice"],["สต็อกขั้นต่ำ","minStock"],["จุดสั่งซื้อ","reorderPoint"],["ชิ้นต่อลัง (ไว้โชว์จำนวนลัง)","cartonSize"],["บาร์โค้ด (เว้นว่าง = อัตโนมัติ)","barcode"]].map(([label,key])=><label key={key} style={{fontSize:13}}>{label}<input required={key==="name"&&!form.groupName} disabled={key==="name"&&!!form.groupName.trim()} type={key.includes("Price")||key.includes("Stock")||key==="reorderPoint"||key==="cartonSize"?"number":"text"} step="0.001" value={key==="name"&&form.groupName.trim()?variantName(form):form[key as keyof typeof form]} onChange={e=>setForm({...form,[key]:e.target.value})} style={input}/></label>)}
-    <label style={{fontSize:13}}>หมวดหมู่<select required value={form.categoryId} onChange={e=>setForm({...form,categoryId:e.target.value})} style={input}>{categories.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label style={{fontSize:13}}>หน่วย<select required value={form.unitId} onChange={e=>setForm({...form,unitId:e.target.value})} style={input}>{units.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-  </div>{error&&<p style={{color:"var(--danger)"}}>{error}</p>}<div style={{display:"flex",justifyContent:"flex-end",gap:10,marginTop:20}}><button type="button" className="secondary-button" onClick={()=>setOpen(false)}>ยกเลิก</button><button className="primary-button" disabled={loading}>{loading?"กำลังบันทึก...":"บันทึก"}</button></div></form></div>}
+    {[["รหัสสินค้า (เว้นว่าง = อัตโนมัติ)","sku"],["ชื่อสินค้า","name"],["ราคาทุน","costPrice"],["ราคาขาย","sellingPrice"],["ราคาขั้นต่ำ","minPrice"],["สต็อกขั้นต่ำ","minStock"],["จุดสั่งซื้อ","reorderPoint"],["ชิ้นต่อลัง (ไว้โชว์จำนวนลัง)","cartonSize"],["บาร์โค้ด (เว้นว่าง = อัตโนมัติ)","barcode"]].filter(([,key])=>editing||(key!=="sku"&&key!=="barcode")).map(([label,key])=><label key={key} style={{fontSize:13}}>{label}<input required={key==="name"&&!form.groupName} disabled={key==="name"&&!!form.groupName.trim()} type={key.includes("Price")||key.includes("Stock")||key==="reorderPoint"||key==="cartonSize"?"number":"text"} step="0.001" value={key==="name"&&form.groupName.trim()?variantName(form):form[key as keyof typeof form]} onChange={e=>setForm({...form,[key]:e.target.value})} style={input}/></label>)}
+    <label style={{fontSize:13}}>หมวดหมู่<select required value={form.categoryId} onChange={e=>changeCategory(e.target.value)} style={input}>{categories.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label style={{fontSize:13}}>หน่วย<select required value={form.unitId} onChange={e=>setForm({...form,unitId:e.target.value})} style={input}>{units.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+  </div>{!editing&&<p className="muted">รหัสสินค้าและบาร์โค้ดโปรแกรมสร้างให้อัตโนมัติ (แก้ได้ภายหลังในหน้าแก้ไข)</p>}{notice&&<p style={{color:"var(--success)"}}>{notice}</p>}{error&&<p style={{color:"var(--danger)"}}>{error}</p>}<div style={{display:"flex",justifyContent:"flex-end",gap:10,marginTop:20}}><button type="button" className="secondary-button" onClick={()=>setOpen(false)}>ยกเลิก</button>{!editing&&<button className="secondary-button" disabled={loading} onClick={()=>{addAgain.current=true;}}>บันทึกและเพิ่มต่อ</button>}<button className="primary-button" disabled={loading}>{loading?"กำลังบันทึก...":"บันทึก"}</button></div></form></div>}
   {bulk && <div className="modal-backdrop"><form onSubmit={saveBulk} className="modal"><h2>เพิ่มหลายสี/ขนาด/แบบ</h2>
     <p className="muted">คั่นแต่ละตัวเลือกด้วยจุลภาค เช่น แดง, เหลือง, ชมพู — ราคา รูป ของแต่ละตัวแก้ทีหลังได้</p>
     <div style={{display:"grid",gap:12}}>
