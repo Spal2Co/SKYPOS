@@ -16,7 +16,7 @@ const KEYS = ["shopName", "shopAddress", "shopPhone", "shopTaxId", "receiptFoote
 export async function GET() {
   const rows = await prisma.setting.findMany();
   const values = Object.fromEntries(rows.filter((r) => KEYS.includes(r.key)).map((r) => [r.key, r.value]));
-  return NextResponse.json({ ...values, hasPin: rows.some((r) => r.key === PIN_SETTING)});
+  return NextResponse.json({ ...values, hasPin: rows.some((r) => r.key === PIN_SETTING), remoteUrl: remoteUrl(), shopNet: shopNetStatus() });
 }
 
 export async function PUT(request: Request) {

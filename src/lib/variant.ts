@@ -17,5 +17,18 @@ export function groupProducts<T extends { groupName?: string | null }>(products:
   return groups;
 }
 
+/** "เล็ก=190" → { label: "เล็ก", price: 190 }; no "=" means no own price */
+export function parseOption(text: string): { label: string; price: number | null } {
+  const i = text.lastIndexOf("=");
+  const price = i >= 0 ? Number(text.slice(i + 1).trim()) : NaN;
+  return Number.isFinite(price) && price >= 0 && text.slice(i + 1).trim() !== "" ? { label: text.slice(0, i).trim(), price } : { label: text.trim(), price: null };
+}
+
+/** One photo per group: the first variant that has one (variants share it on screen) */
+export const groupImage = (items: { imageUrl?: string | null }[]) => items.find((p) => p.imageUrl)?.imageUrl ?? null;
+
+/** What tells a variant apart inside its group: "ปางสมาธิ 5 นิ้ว แดง" → everything but the group name */
+export const optionLabel = (v: VariantFields & { name: string }) => variantName({ ...v, groupName: null }) || v.name;
+
 /** "แดง, เหลือง" → ["แดง", "เหลือง"] */
 export const splitOptions = (text: string) => [...new Set(text.split(/[,\n]/).map((s) => s.trim()).filter(Boolean))];

@@ -1,5 +1,6 @@
 "use client";
 import { cartonNote } from "@/lib/carton";
+import { groupImage, groupProducts, optionLabel } from "@/lib/variant";
 import ZoomImg from "@/components/ZoomImg";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -7,6 +8,7 @@ import { qrUrl } from "@/lib/shop-qr";
 
 type Product = {
   category: { id: string; name: string };
+  groupName: string | null; color: string | null; size: string | null; style: string | null;
   id: string; sku: string; name: string; imageUrl: string | null; sellingPrice: number; stockQty: number; cartonSize: number | null;
   unit: { name: string; symbol: string | null }; barcodes: { barcode: string; quantity: number }[];
 };
@@ -24,6 +26,7 @@ export default function Home() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [search, setSearch] = useState("");
   const [cat, setCat] = useState("");
+  const [picker, setPicker] = useState<{ name: string; items: Product[] } | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [custQ, setCustQ] = useState("");
@@ -50,12 +53,15 @@ export default function Home() {
   }, []);
   useEffect(() => { load().catch(() => setMsg({ ok: false, text: "โหลดข้อมูลไม่สำเร็จ" })); }, [load]);
 
+  // a product card (or an option in the picker) was tapped
+  function choose(p: Product) { if (mode === "sell") { addToCart(p); focusSearch(); } else setFound(p); }
   const focusSearch = () => setTimeout(() => searchRef.current?.focus(), 0);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter((p) => (!cat || p.category.id === cat) && `${p.name} ${p.sku} ${p.barcodes.map((b) => b.barcode).join(" ")}`.toLowerCase().includes(q));
+    const inCat = cat ? products.filter((p) => p.category.id === cat) : products;
+    if (!q) return inCat;
+    return inCat.filter((p) => `${p.name} ${p.sku} ${p.barcodes.map((b) => b.barcode).join(" ")}`.toLowerCase().includes(q));
   }, [products, search, cat]);
   const categories = useMemo(() => [...new Map(products.map((p) => [p.category.id, p.category.name])).entries()].sort((a, b) => a[1].localeCompare(b[1], "th")), [products]);
 
@@ -207,17 +213,46 @@ export default function Home() {
           )}
 
           <div className="product-grid">
-            {filtered.length === 0 ? <div className="empty">ไม่พบสินค้า</div> : filtered.map((p) => (
+            {filtered.length === 0 ? <div className="empty">ไม่พบสินค้า</div> : groupProducts(filtered).map((g) => g.items.length > 1 ? (
+              // one card for a product sold in several sizes/colours/styles: tap to choose
+              <button className="product-card" key={"g:" + g.name} disabled={mode === "sell" && g.items.every((p) => p.stockQty <= 0)} onClick={() => setPicker({ name: g.name!, items: g.items })}>
+                <Thumb src={groupImage(g.items)} className="product-img" />
+                <div className="product-name">{g.name}</div>
+                <div className="product-meta"><b>฿{baht(Math.min(...g.items.map((p) => p.sellingPrice)))}{Math.min(...g.items.map((p) => p.sellingPrice)) !== Math.max(...g.items.map((p) => p.sellingPrice)) ? `–${baht(Math.max(...g.items.map((p) => p.sellingPrice)))}` : ""}</b><span>{g.items.length} แบบ • เหลือรวม {g.items.reduce((n, p) => n + p.stockQty, 0)}</span></div>
+                <small>กดเพื่อเลือกแบบ/ขนาด</small>
+              </button>
+            ) : g.items.map((p) => (
               <button className="product-card" key={p.id} disabled={mode === "sell" && p.stockQty <= 0}
-                onClick={() => { if (mode === "sell") { addToCart(p); focusSearch(); } else setFound(p); }}>
+                onClick={() => choose(p)}>
                 <Thumb src={p.imageUrl} className="product-img" />
                 <div className="product-name">{p.name}</div>
                 <div className="product-meta"><b>฿{baht(p.sellingPrice)}</b><span>เหลือ {p.stockQty} {unitOf(p)}{cartonNote(p.stockQty, p.cartonSize)}</span></div>
                 <small>{p.sku}</small>
               </button>
-            ))}
+            )))}
           </div>
         </div>
+
+        {picker && (
+          <div className="modal-backdrop" onClick={() => setPicker(null)}>
+            <div className="modal" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+              <div style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 12 }}>
+                <Thumb src={groupImage(picker.items)} className="thumb big" />
+                <div><h2 style={{ margin: 0 }}>{picker.name}</h2><span className="muted">เลือกแบบ/ขนาด</span></div>
+              </div>
+              <div style={{ display: "grid", gap: 8 }}>
+                {[...picker.items].sort((a, b) => a.sellingPrice - b.sellingPrice).map((p) => (
+                  <button key={p.id} className="chip" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "12px 16px", borderRadius: 14, textAlign: "left" }}
+                    disabled={mode === "sell" && p.stockQty <= 0} onClick={() => { choose(p); setPicker(null); }}>
+                    <span><b style={{ color: "var(--ink)" }}>{optionLabel(p)}</b><small style={{ display: "block" }}>เหลือ {p.stockQty} {unitOf(p)}{cartonNote(p.stockQty, p.cartonSize)}</small></span>
+                    <b style={{ color: "var(--teal)", fontSize: "1.1rem" }}>฿{baht(p.sellingPrice)}</b>
+                  </button>
+                ))}
+              </div>
+              <div className="modal-actions"><button className="secondary-button" onClick={() => setPicker(null)}>ปิด</button></div>
+            </div>
+          </div>
+        )}
 
         {mode === "sell" && (
           <aside className="cart-panel">

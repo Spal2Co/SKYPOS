@@ -37,17 +37,17 @@ export function proxy(request: NextRequest) {
   const stock = (onLan || inShop) && isValidStockSession(request.cookies.get(stockSessionCookie)?.value);
   const stockPath = stock && isStockPath(pathname);
 
-  // Outside the shop network: price lookup (PIN, checked by the route) and, after admin login, everything but selling.
-  if (!onLan) {
+  // The shop's own network, or a request the front door recognised as coming from the shop through the https link, is treated the same:
+  // the cashier sells without logging in. Anywhere else: price lookup (PIN, checked by the route) and, after admin login, everything but selling.
+  const atShop = onLan || inShop;
+  if (!atShop) {
     if (pathname === "/lookup" || pathname === "/api/lookup" || pathname === "/api/lookup/pin") return NextResponse.next();
     if (pathname === "/admin/login" || pathname.startsWith("/api/auth/")) return NextResponse.next();
-    if (pathname.startsWith("/api/sales") && request.method !== "GET" && !(inShop && loggedIn)) {
+    if (pathname.startsWith("/api/sales") && request.method !== "GET") {
       return NextResponse.json({ error: "นอกร้านขายหรือคืนสินค้าไม่ได้", message: "นอกร้านขายหรือคืนสินค้าไม่ได้" }, { status: 403 });
     }
     if (pathname === "/") {
-      // In the shop (even through the https link) the POS opens after login; elsewhere price check or admin
-      if (inShop && loggedIn) return NextResponse.next();
-      if (inShop) return NextResponse.redirect(new URL(stock ? "/admin" : "/admin/login?next=/", request.url));
+      // elsewhere: price check, or the admin page once logged in
       return NextResponse.redirect(new URL(loggedIn ? "/admin" : "/lookup", request.url));
     }
     if (loggedIn || stockPath) return NextResponse.next();
