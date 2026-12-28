@@ -47,8 +47,10 @@ export function proxy(request: NextRequest) {
       return NextResponse.json({ error: "นอกร้านขายหรือคืนสินค้าไม่ได้", message: "นอกร้านขายหรือคืนสินค้าไม่ได้" }, { status: 403 });
     }
     if (pathname === "/") {
-      // elsewhere: price check, or the admin page once logged in
-      return NextResponse.redirect(new URL(loggedIn ? "/admin" : "/lookup", request.url));
+      // elsewhere selling is closed. Opening the app lands on the admin page once logged in; tapping "back to sell" from an admin page
+      // (referer is an admin page) would only bounce back to it, so it goes to the price check instead.
+      const fromAdmin = (request.headers.get("referer") || "").includes("/admin");
+      return NextResponse.redirect(new URL(loggedIn && !fromAdmin ? "/admin" : "/lookup", request.url));
     }
     if (loggedIn || stockPath) return NextResponse.next();
     if (isApi) return NextResponse.json({ error: "ต้องเข้าสู่ระบบผู้ดูแล" }, { status: 401 });
