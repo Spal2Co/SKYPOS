@@ -2,6 +2,9 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { nextBarcode, nextSku } from '@/lib/codes';
 import { variantName } from '@/lib/variant';
+import { unlink } from 'node:fs/promises';
+import path from 'node:path';
+import { uploadsDir } from '@/lib/uploads';
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -34,4 +37,25 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     });
     return NextResponse.json(product);
   } catch (e: any) { return NextResponse.json({ message: e?.code === 'P2002' ? 'SKU หรือบาร์โค้ดนี้มีอยู่แล้ว' : 'แก้ไขสินค้าไม่สำเร็จ' }, { status: 400 }); }
+}
+
+// Delete only a product that was never used. One with sales, purchases, withdrawals or stock history is kept
+// (those records point at it): the page offers "ปิด" (hide from selling) for it instead.
+export async function DELETE(_: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  try {
+    const gone = await prisma.$transaction(async (tx) => {
+      const p = await tx.product.findUnique({ where: { id }, select: { id: true, _count: { select: { saleItems: true, purchaseItems: true, withdrawalItems: true, stockMovements: true } } } });
+      if (!p) return 'missing' as const;
+      if (Object.values(p._count).some((n) => n > 0)) return 'used' as const;
+      await tx.product.delete({ where: { id } });
+      return 'ok' as const;
+    });
+    if (gone === 'missing') return NextResponse.json({ message: 'ไม่พบสินค้า' }, { status: 404 });
+    if (gone === 'used') return NextResponse.json({ message: 'สินค้านี้มีประวัติขาย/จัดซื้อ/สต็อกแล้ว ลบไม่ได้ ใช้ปุ่ม "ปิด" เพื่อซ่อนจากหน้าขายแทน' }, { status: 409 });
+    await unlink(path.join(uploadsDir(), id + '.jpg')).catch(() => {});
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ message: 'ลบสินค้าไม่สำเร็จ' }, { status: 400 });
+  }
 }
